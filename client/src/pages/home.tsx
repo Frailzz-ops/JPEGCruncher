@@ -1,0 +1,316 @@
+import { useState, useCallback } from "react";
+import { DragDropZone } from "@/components/drag-drop-zone";
+import { CompressionSettings } from "@/components/compression-settings";
+import { FileList } from "@/components/file-list";
+import { DownloadSection } from "@/components/download-section";
+import { type CompressedImage, type CompressionStats } from "@shared/schema";
+import { compressImage } from "@/lib/image-compression";
+import { formatFileSize, generateId } from "@/lib/file-utils";
+import { useToast } from "@/hooks/use-toast";
+
+export default function Home() {
+  const [files, setFiles] = useState<CompressedImage[]>([]);
+  const [compressionQuality, setCompressionQuality] = useState(80);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const { toast } = useToast();
+
+  const handleFilesAdded = useCallback(async (newFiles: File[]) => {
+    // Validate JPEG files
+    const validFiles = newFiles.filter(file => {
+      const isJpeg = file.type === 'image/jpeg' || file.type === 'image/jpg';
+      const isValidSize = file.size <= 10 * 1024 * 1024; // 10MB max
+      
+      if (!isJpeg) {
+        toast({
+          title: "Invalid file type",
+          description: `${file.name} is not a JPEG file`,
+          variant: "destructive",
+        });
+      }
+      
+      if (!isValidSize) {
+        toast({
+          title: "File too large",
+          description: `${file.name} exceeds 10MB limit`,
+          variant: "destructive",
+        });
+      }
+      
+      return isJpeg && isValidSize;
+    });
+
+    if (validFiles.length === 0) return;
+
+    // Check total file limit
+    if (files.length + validFiles.length > 10) {
+      toast({
+        title: "Too many files",
+        description: "Maximum 10 files allowed",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Create file objects with thumbnails
+    const filePromises = validFiles.map(async (file) => {
+      const thumbnailUrl = await createThumbnail(file);
+      return {
+        id: generateId(),
+        name: file.name,
+        originalSize: file.size,
+        status: 'pending' as const,
+        originalFile: file,
+        thumbnailUrl,
+      };
+    });
+
+    const newFileObjects = await Promise.all(filePromises);
+    setFiles(prev => [...prev, ...newFileObjects]);
+
+    toast({
+      title: "Files added",
+      description: `${validFiles.length} file(s) ready for compression`,
+    });
+  }, [files.length, toast]);
+
+  const createThumbnail = async (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const img = new Image();
+      
+      img.onload = () => {
+        const size = 150;
+        canvas.width = size;
+        canvas.height = size;
+        
+        const scale = Math.min(size / img.width, size / img.height);
+        const x = (size - img.width * scale) / 2;
+        const y = (size - img.height * scale) / 2;
+        
+        ctx?.clearRect(0, 0, size, size);
+        ctx?.drawImage(img, x, y, img.width * scale, img.height * scale);
+        
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      
+      img.src = URL.createObjectURL(file);
+    });
+  };
+
+  const compressFile = async (fileId: string, quality: number): Promise<void> => {
+    const file = files.find(f => f.id === fileId);
+    if (!file) return;
+
+    setFiles(prev => prev.map(f => 
+      f.id === fileId ? { ...f, status: 'compressing' as const } : f
+    ));
+
+    try {
+      const compressedBlob = await compressImage(file.originalFile, quality);
+      
+      setFiles(prev => prev.map(f => 
+        f.id === fileId ? {
+          ...f,
+          status: 'completed' as const,
+          compressedSize: compressedBlob.size,
+          compressedBlob,
+          compressionRatio: Math.round((1 - compressedBlob.size / file.originalSize) * 100),
+        } : f
+      ));
+    } catch (error) {
+      setFiles(prev => prev.map(f => 
+        f.id === fileId ? {
+          ...f,
+          status: 'error' as const,
+          error: 'Compression failed',
+        } : f
+      ));
+      
+      toast({
+        title: "Compression failed",
+        description: `Failed to compress ${file.name}`,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const compressAll = async () => {
+    setIsProcessing(true);
+    const pendingFiles = files.filter(f => f.status === 'pending');
+    
+    for (const file of pendingFiles) {
+      await compressFile(file.id, compressionQuality);
+    }
+    
+    setIsProcessing(false);
+    
+    toast({
+      title: "Compression complete",
+      description: `${pendingFiles.length} file(s) compressed successfully`,
+    });
+  };
+
+  const removeFile = (fileId: string) => {
+    setFiles(prev => prev.filter(f => f.id !== fileId));
+  };
+
+  const clearAll = () => {
+    setFiles([]);
+  };
+
+  const retryFile = (fileId: string) => {
+    compressFile(fileId, compressionQuality);
+  };
+
+  const downloadFile = (fileId: string) => {
+    const file = files.find(f => f.id === fileId);
+    if (!file?.compressedBlob) return;
+
+    const url = URL.createObjectURL(file.compressedBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name.replace(/\.[^/.]+$/, '_compressed.jpg');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadAll = async () => {
+    const { default: JSZip } = await import('jszip');
+    const zip = new JSZip();
+    
+    const completedFiles = files.filter(f => f.status === 'completed' && f.compressedBlob);
+    
+    for (const file of completedFiles) {
+      const fileName = file.name.replace(/\.[^/.]+$/, '_compressed.jpg');
+      zip.file(fileName, file.compressedBlob!);
+    }
+    
+    const content = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(content);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'compressed_images.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const getStats = (): CompressionStats => {
+    const completedFiles = files.filter(f => f.status === 'completed');
+    const totalFiles = completedFiles.length;
+    const spaceSaved = completedFiles.reduce((acc, f) => acc + (f.originalSize - (f.compressedSize || 0)), 0);
+    const averageReduction = totalFiles > 0 
+      ? Math.round(completedFiles.reduce((acc, f) => acc + (f.compressionRatio || 0), 0) / totalFiles)
+      : 0;
+    
+    return { totalFiles, spaceSaved, averageReduction };
+  };
+
+  const hasCompletedFiles = files.some(f => f.status === 'completed');
+  const hasPendingFiles = files.some(f => f.status === 'pending');
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="bg-card border-b border-border shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center">
+                <i className="fas fa-compress-alt text-primary-foreground text-lg"></i>
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">JPEG Compressor</h1>
+                <p className="text-sm text-muted-foreground">Reduce image file sizes without losing quality</p>
+              </div>
+            </div>
+            <div className="hidden sm:flex items-center space-x-4">
+              <div className="text-right">
+                <p className="text-sm font-medium text-foreground">Free & Secure</p>
+                <p className="text-xs text-muted-foreground">Images processed locally</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Upload Section */}
+        <div className="mb-8">
+          <div className="bg-card rounded-lg border border-border p-6 shadow-sm">
+            <DragDropZone onFilesAdded={handleFilesAdded} />
+          </div>
+        </div>
+
+        {/* Compression Settings */}
+        <CompressionSettings
+          quality={compressionQuality}
+          onQualityChange={setCompressionQuality}
+        />
+
+        {/* File List */}
+        {files.length > 0 && (
+          <FileList
+            files={files}
+            onCompressAll={compressAll}
+            onClearAll={clearAll}
+            onRemoveFile={removeFile}
+            onRetryFile={retryFile}
+            onDownloadFile={downloadFile}
+            isProcessing={isProcessing}
+            hasPendingFiles={hasPendingFiles}
+          />
+        )}
+
+        {/* Download Section */}
+        {hasCompletedFiles && (
+          <DownloadSection
+            stats={getStats()}
+            onDownloadAll={downloadAll}
+            onCompressMore={() => setFiles([])}
+          />
+        )}
+
+        {/* Info Section */}
+        <div className="mt-12">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="text-center p-6">
+              <div className="mx-auto w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
+                <i className="fas fa-shield-alt text-primary text-xl"></i>
+              </div>
+              <h3 className="font-semibold text-foreground mb-2">100% Secure</h3>
+              <p className="text-sm text-muted-foreground">All processing happens in your browser. Your images never leave your device.</p>
+            </div>
+            <div className="text-center p-6">
+              <div className="mx-auto w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
+                <i className="fas fa-bolt text-primary text-xl"></i>
+              </div>
+              <h3 className="font-semibold text-foreground mb-2">Lightning Fast</h3>
+              <p className="text-sm text-muted-foreground">Advanced compression algorithms provide instant results without quality loss.</p>
+            </div>
+            <div className="text-center p-6">
+              <div className="mx-auto w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
+                <i className="fas fa-heart text-primary text-xl"></i>
+              </div>
+              <h3 className="font-semibold text-foreground mb-2">Always Free</h3>
+              <p className="text-sm text-muted-foreground">No limits, no watermarks, no sign-up required. Compress as many images as you need.</p>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="bg-card border-t border-border mt-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          <div className="text-center text-sm text-muted-foreground">
+            <p>&copy; 2024 JPEG Compressor. Built with ❤️ for photographers and web developers.</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
