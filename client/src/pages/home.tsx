@@ -12,6 +12,8 @@ export default function Home() {
   const [files, setFiles] = useState<CompressedImage[]>([]);
   const [compressionQuality, setCompressionQuality] = useState(80);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [batchProcessing, setBatchProcessing] = useState(true);
+  const [concurrentLimit, setConcurrentLimit] = useState(3);
   const { toast } = useToast();
 
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
@@ -98,9 +100,9 @@ export default function Home() {
     });
   };
 
-  const compressFile = async (fileId: string, quality: number): Promise<void> => {
+  const compressFile = async (fileId: string, quality: number): Promise<boolean> => {
     const file = files.find(f => f.id === fileId);
-    if (!file) return;
+    if (!file) return false;
 
     setFiles(prev => prev.map(f => 
       f.id === fileId ? { ...f, status: 'compressing' as const } : f
@@ -118,6 +120,7 @@ export default function Home() {
           compressionRatio: Math.round((1 - compressedBlob.size / file.originalSize) * 100),
         } : f
       ));
+      return true;
     } catch (error) {
       setFiles(prev => prev.map(f => 
         f.id === fileId ? {
@@ -132,23 +135,68 @@ export default function Home() {
         description: `Failed to compress ${file.name}`,
         variant: "destructive",
       });
+      return false;
     }
   };
 
   const compressAll = async () => {
     setIsProcessing(true);
     const pendingFiles = files.filter(f => f.status === 'pending');
+    let successCount = 0;
+    let errorCount = 0;
     
-    for (const file of pendingFiles) {
-      await compressFile(file.id, compressionQuality);
+    if (batchProcessing && concurrentLimit > 1) {
+      // Parallel processing
+      let processed = 0;
+      const batches = [];
+      
+      for (let i = 0; i < pendingFiles.length; i += concurrentLimit) {
+        batches.push(pendingFiles.slice(i, i + concurrentLimit));
+      }
+      
+      for (const batch of batches) {
+        const batchPromises = batch.map(file => compressFile(file.id, compressionQuality));
+        const results = await Promise.all(batchPromises);
+        
+        results.forEach(success => {
+          if (success) successCount++;
+          else errorCount++;
+        });
+        
+        processed += batch.length;
+        
+        // Update progress toast for large batches
+        if (pendingFiles.length > 5) {
+          toast({
+            title: "Compression progress",
+            description: `${processed} of ${pendingFiles.length} files processed`,
+          });
+        }
+      }
+    } else {
+      // Sequential processing
+      for (const file of pendingFiles) {
+        const success = await compressFile(file.id, compressionQuality);
+        if (success) successCount++;
+        else errorCount++;
+      }
     }
     
     setIsProcessing(false);
     
-    toast({
-      title: "Compression complete",
-      description: `${pendingFiles.length} file(s) compressed successfully`,
-    });
+    // Final completion toast
+    if (errorCount > 0) {
+      toast({
+        title: "Compression completed with errors",
+        description: `${successCount} file(s) compressed successfully, ${errorCount} failed`,
+        variant: "destructive",
+      });
+    } else {
+      toast({
+        title: "Compression complete",
+        description: `${successCount} file(s) compressed successfully`,
+      });
+    }
   };
 
   const removeFile = (fileId: string) => {
@@ -250,6 +298,10 @@ export default function Home() {
         <CompressionSettings
           quality={compressionQuality}
           onQualityChange={setCompressionQuality}
+          batchProcessing={batchProcessing}
+          onBatchProcessingChange={setBatchProcessing}
+          concurrentLimit={concurrentLimit}
+          onConcurrentLimitChange={setConcurrentLimit}
         />
 
         {/* File List */}
