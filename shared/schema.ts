@@ -1,5 +1,14 @@
 import { z } from "zod";
 
+export const compressionOptionsSchema = z.object({
+  quality: z.number().min(10).max(100),
+  progressive: z.boolean().default(false),
+  removeMetadata: z.boolean().default(true),
+  optimizeHuffman: z.boolean().default(true),
+});
+
+export type CompressionOptions = z.infer<typeof compressionOptionsSchema>;
+
 export const compressedImageSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -11,6 +20,7 @@ export const compressedImageSchema = z.object({
   originalFile: z.any(), // File object
   compressedBlob: z.any().optional(), // Blob object
   thumbnailUrl: z.string().optional(),
+  compressionOptions: compressionOptionsSchema.optional(),
 });
 
 export type CompressedImage = z.infer<typeof compressedImageSchema>;

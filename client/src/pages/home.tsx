@@ -1,10 +1,12 @@
 import { useState, useCallback } from "react";
 import { DragDropZone } from "@/components/drag-drop-zone";
 import { CompressionSettings } from "@/components/compression-settings";
+import { AdvancedCompression } from "@/components/advanced-compression";
 import { FileList } from "@/components/file-list";
 import { DownloadSection } from "@/components/download-section";
 import { type CompressedImage, type CompressionStats } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
+import { type CompressionOptions } from "@shared/schema";
 import { formatFileSize, generateId } from "@/lib/file-utils";
 import { useToast } from "@/hooks/use-toast";
 
@@ -14,6 +16,12 @@ export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [batchProcessing, setBatchProcessing] = useState(true);
   const [concurrentLimit, setConcurrentLimit] = useState(3);
+  const [advancedOptions, setAdvancedOptions] = useState<Omit<CompressionOptions, 'quality'>>({
+    progressive: false,
+    removeMetadata: true,
+    optimizeHuffman: true,
+  });
+  const [advancedCollapsed, setAdvancedCollapsed] = useState(true);
   const { toast } = useToast();
 
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
@@ -109,7 +117,11 @@ export default function Home() {
     ));
 
     try {
-      const compressedBlob = await compressImage(file.originalFile, quality);
+      const compressionOptions: CompressionOptions = {
+        quality,
+        ...advancedOptions,
+      };
+      const compressedBlob = await compressImage(file.originalFile, compressionOptions);
       
       setFiles(prev => prev.map(f => 
         f.id === fileId ? {
@@ -118,6 +130,7 @@ export default function Home() {
           compressedSize: compressedBlob.size,
           compressedBlob,
           compressionRatio: Math.round((1 - compressedBlob.size / file.originalSize) * 100),
+          compressionOptions,
         } : f
       ));
       return true;
@@ -302,6 +315,14 @@ export default function Home() {
           onBatchProcessingChange={setBatchProcessing}
           concurrentLimit={concurrentLimit}
           onConcurrentLimitChange={setConcurrentLimit}
+        />
+
+        {/* Advanced Compression Options */}
+        <AdvancedCompression
+          options={advancedOptions}
+          onOptionsChange={setAdvancedOptions}
+          isCollapsed={advancedCollapsed}
+          onToggleCollapse={() => setAdvancedCollapsed(!advancedCollapsed)}
         />
 
         {/* File List */}
