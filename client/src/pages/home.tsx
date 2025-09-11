@@ -1,14 +1,20 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { DragDropZone } from "@/components/drag-drop-zone";
 import { CompressionSettings } from "@/components/compression-settings";
 import { AdvancedCompression } from "@/components/advanced-compression";
 import { FileList } from "@/components/file-list";
 import { DownloadSection } from "@/components/download-section";
+import { CompressionHistory } from "@/components/compression-history";
+import { SettingsPanel } from "@/components/settings-panel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type CompressedImage, type CompressionStats } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
 import { type CompressionOptions } from "@shared/schema";
 import { formatFileSize, generateId } from "@/lib/file-utils";
 import { useToast } from "@/hooks/use-toast";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { getSessionId } from "@/lib/session";
 
 export default function Home() {
   const [files, setFiles] = useState<CompressedImage[]>([]);
@@ -22,7 +28,31 @@ export default function Home() {
     optimizeHuffman: true,
   });
   const [advancedCollapsed, setAdvancedCollapsed] = useState(true);
+  const [activeTab, setActiveTab] = useState('compress');
   const { toast } = useToast();
+  const sessionId = getSessionId();
+
+  // Mutation to create compression jobs in the database
+  const createJobMutation = useMutation({
+    mutationFn: (jobData: any) => apiRequest('POST', '/api/compression-jobs', jobData),
+    onError: (error) => {
+      console.error('Failed to create compression job:', error);
+    },
+  });
+
+  // Mutation to update compression jobs
+  const updateJobMutation = useMutation({
+    mutationFn: ({ id, updates }: { id: number; updates: any }) => 
+      apiRequest('PUT', `/api/compression-jobs/${id}`, updates),
+    onSuccess: () => {
+      // Invalidate queries to refresh history
+      queryClient.invalidateQueries({ queryKey: ['/api/compression-jobs/session', sessionId] });
+      queryClient.invalidateQueries({ queryKey: ['/api/compression-stats', sessionId] });
+    },
+    onError: (error) => {
+      console.error('Failed to update compression job:', error);
+    },
+  });
 
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
     // Validate image files (JPEG, PNG, WebP)
@@ -127,12 +157,33 @@ export default function Home() {
       f.id === fileId ? { ...f, status: 'compressing' as const } : f
     ));
 
+    // Create compression job in database
+    let jobId: number | null = null;
+    try {
+      const jobData = {
+        sessionId,
+        fileName: file.name,
+        originalSize: file.originalSize,
+        compressionOptions: { quality, ...advancedOptions },
+        originalFormat: file.originalFormat,
+        wasConverted: file.wasConverted,
+        status: 'compressing' as const,
+      };
+      
+      const response = await createJobMutation.mutateAsync(jobData);
+      jobId = response.id;
+    } catch (error) {
+      console.error('Failed to create compression job:', error);
+      // Continue with compression even if database save fails
+    }
+
     try {
       const compressionOptions: CompressionOptions = {
         quality,
         ...advancedOptions,
       };
       const compressedBlob = await compressImage(file.originalFile, compressionOptions);
+      const compressionRatio = Math.round((1 - compressedBlob.size / file.originalSize) * 100);
       
       setFiles(prev => prev.map(f => 
         f.id === fileId ? {
@@ -140,19 +191,53 @@ export default function Home() {
           status: 'completed' as const,
           compressedSize: compressedBlob.size,
           compressedBlob,
-          compressionRatio: Math.round((1 - compressedBlob.size / file.originalSize) * 100),
+          compressionRatio,
           compressionOptions,
         } : f
       ));
+
+      // Update compression job in database
+      if (jobId) {
+        try {
+          await updateJobMutation.mutateAsync({
+            id: jobId,
+            updates: {
+              compressedSize: compressedBlob.size,
+              compressionRatio: compressionRatio * 100, // Store as integer for precision
+              status: 'completed',
+            },
+          });
+        } catch (error) {
+          console.error('Failed to update compression job:', error);
+        }
+      }
+
       return true;
     } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Compression failed';
+      
       setFiles(prev => prev.map(f => 
         f.id === fileId ? {
           ...f,
           status: 'error' as const,
-          error: 'Compression failed',
+          error: errorMessage,
         } : f
       ));
+
+      // Update compression job with error
+      if (jobId) {
+        try {
+          await updateJobMutation.mutateAsync({
+            id: jobId,
+            updates: {
+              status: 'error',
+              error: errorMessage,
+            },
+          });
+        } catch (updateError) {
+          console.error('Failed to update compression job with error:', updateError);
+        }
+      }
       
       toast({
         title: "Compression failed",
@@ -271,6 +356,16 @@ export default function Home() {
     URL.revokeObjectURL(url);
   };
 
+  // Handle settings changes from the settings panel
+  const handleSettingsChange = (newSettings: CompressionOptions) => {
+    setCompressionQuality(newSettings.quality);
+    setAdvancedOptions({
+      progressive: newSettings.progressive,
+      removeMetadata: newSettings.removeMetadata,
+      optimizeHuffman: newSettings.optimizeHuffman,
+    });
+  };
+
   const getStats = (): CompressionStats => {
     const completedFiles = files.filter(f => f.status === 'completed');
     const totalFiles = completedFiles.length;
@@ -311,53 +406,69 @@ export default function Home() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Upload Section */}
-        <div className="mb-8">
-          <div className="bg-card rounded-lg border border-border p-6 shadow-sm">
-            <DragDropZone onFilesAdded={handleFilesAdded} />
-          </div>
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <TabsList className="grid w-full grid-cols-3 mb-8" data-testid="tabs-navigation">
+            <TabsTrigger value="compress" data-testid="tab-compress">Compress Images</TabsTrigger>
+            <TabsTrigger value="history" data-testid="tab-history">History</TabsTrigger>
+            <TabsTrigger value="settings" data-testid="tab-settings">Settings</TabsTrigger>
+          </TabsList>
+          
+          <TabsContent value="compress" className="space-y-8">
+            {/* Upload Section */}
+            <div className="bg-card rounded-lg border border-border p-6 shadow-sm">
+              <DragDropZone onFilesAdded={handleFilesAdded} />
+            </div>
 
-        {/* Compression Settings */}
-        <CompressionSettings
-          quality={compressionQuality}
-          onQualityChange={setCompressionQuality}
-          batchProcessing={batchProcessing}
-          onBatchProcessingChange={setBatchProcessing}
-          concurrentLimit={concurrentLimit}
-          onConcurrentLimitChange={setConcurrentLimit}
-        />
+            {/* Compression Settings */}
+            <CompressionSettings
+              quality={compressionQuality}
+              onQualityChange={setCompressionQuality}
+              batchProcessing={batchProcessing}
+              onBatchProcessingChange={setBatchProcessing}
+              concurrentLimit={concurrentLimit}
+              onConcurrentLimitChange={setConcurrentLimit}
+            />
 
-        {/* Advanced Compression Options */}
-        <AdvancedCompression
-          options={advancedOptions}
-          onOptionsChange={setAdvancedOptions}
-          isCollapsed={advancedCollapsed}
-          onToggleCollapse={() => setAdvancedCollapsed(!advancedCollapsed)}
-        />
+            {/* Advanced Compression Options */}
+            <AdvancedCompression
+              options={advancedOptions}
+              onOptionsChange={setAdvancedOptions}
+              isCollapsed={advancedCollapsed}
+              onToggleCollapse={() => setAdvancedCollapsed(!advancedCollapsed)}
+            />
 
-        {/* File List */}
-        {files.length > 0 && (
-          <FileList
-            files={files}
-            onCompressAll={compressAll}
-            onClearAll={clearAll}
-            onRemoveFile={removeFile}
-            onRetryFile={retryFile}
-            onDownloadFile={downloadFile}
-            isProcessing={isProcessing}
-            hasPendingFiles={hasPendingFiles}
-          />
-        )}
+            {/* File List */}
+            {files.length > 0 && (
+              <FileList
+                files={files}
+                onCompressAll={compressAll}
+                onClearAll={clearAll}
+                onRemoveFile={removeFile}
+                onRetryFile={retryFile}
+                onDownloadFile={downloadFile}
+                isProcessing={isProcessing}
+                hasPendingFiles={hasPendingFiles}
+              />
+            )}
 
-        {/* Download Section */}
-        {hasCompletedFiles && (
-          <DownloadSection
-            stats={getStats()}
-            onDownloadAll={downloadAll}
-            onCompressMore={() => setFiles([])}
-          />
-        )}
+            {/* Download Section */}
+            {hasCompletedFiles && (
+              <DownloadSection
+                stats={getStats()}
+                onDownloadAll={downloadAll}
+                onCompressMore={() => setFiles([])}
+              />
+            )}
+          </TabsContent>
+
+          <TabsContent value="history">
+            <CompressionHistory />
+          </TabsContent>
+
+          <TabsContent value="settings">
+            <SettingsPanel onSettingsChange={handleSettingsChange} />
+          </TabsContent>
+        </Tabs>
 
         {/* Info Section */}
         <div className="mt-12">
