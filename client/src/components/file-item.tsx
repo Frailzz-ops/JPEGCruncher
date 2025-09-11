@@ -110,9 +110,16 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
       </div>
       
       <div className="flex-1 min-w-0">
-        <h4 className="text-sm font-medium text-foreground truncate" data-testid={`text-filename-${file.id}`}>
-          {file.name}
-        </h4>
+        <div className="flex items-center gap-2">
+          <h4 className="text-sm font-medium text-foreground truncate" data-testid={`text-filename-${file.id}`}>
+            {file.name}
+          </h4>
+          {file.wasConverted && (
+            <span className="text-xs bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200 px-2 py-0.5 rounded-full">
+              {file.originalFormat?.toUpperCase()} → JPEG
+            </span>
+          )}
+        </div>
         <div className="flex items-center space-x-4 mt-1">
           <span className="text-xs text-muted-foreground">
             Original: <span className="font-medium" data-testid={`text-original-size-${file.id}`}>

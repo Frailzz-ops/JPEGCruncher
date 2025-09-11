@@ -21,6 +21,10 @@ export async function compressImage(file: File, options: CompressionOptions): Pr
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         
+        // Fill canvas with white background for transparency handling (PNG/WebP → JPEG)
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
         // Draw image on canvas
         ctx.drawImage(img, 0, 0);
 

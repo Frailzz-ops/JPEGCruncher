@@ -14,6 +14,8 @@ export function DragDropZone({ onFilesAdded }: DragDropZoneProps) {
     onDrop,
     accept: {
       'image/jpeg': ['.jpg', '.jpeg'],
+      'image/png': ['.png'],
+      'image/webp': ['.webp'],
     },
     maxFiles: 10,
     maxSize: 10 * 1024 * 1024, // 10MB
@@ -38,9 +40,9 @@ export function DragDropZone({ onFilesAdded }: DragDropZoneProps) {
         </div>
         <div>
           <h3 className="text-lg font-semibold text-foreground mb-2">
-            {isDragActive ? 'Drop images here' : 'Drop JPEG images here'}
+            {isDragActive ? 'Drop images here' : 'Drop images here'}
           </h3>
-          <p className="text-muted-foreground mb-4">or click to browse your files</p>
+          <p className="text-muted-foreground mb-4">JPEG, PNG, WebP supported • or click to browse</p>
           <button 
             type="button"
             className="bg-primary text-primary-foreground px-6 py-2 rounded-md font-medium hover:bg-primary/90 transition-colors"
@@ -50,7 +52,7 @@ export function DragDropZone({ onFilesAdded }: DragDropZoneProps) {
           </button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Supports: .jpg, .jpeg files • Maximum 10 files • Up to 10MB each
+          Supports: .jpg, .jpeg, .png, .webp • Maximum 10 files • Up to 10MB each
         </p>
       </div>
     </div>

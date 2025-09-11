@@ -21,6 +21,8 @@ export const compressedImageSchema = z.object({
   compressedBlob: z.any().optional(), // Blob object
   thumbnailUrl: z.string().optional(),
   compressionOptions: compressionOptionsSchema.optional(),
+  originalFormat: z.enum(['jpeg', 'png', 'webp']).optional(),
+  wasConverted: z.boolean().default(false),
 });
 
 export type CompressedImage = z.infer<typeof compressedImageSchema>;

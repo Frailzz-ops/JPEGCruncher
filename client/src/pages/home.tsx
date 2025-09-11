@@ -25,15 +25,16 @@ export default function Home() {
   const { toast } = useToast();
 
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
-    // Validate JPEG files
+    // Validate image files (JPEG, PNG, WebP)
     const validFiles = newFiles.filter(file => {
-      const isJpeg = file.type === 'image/jpeg' || file.type === 'image/jpg';
+      const supportedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+      const isValidType = supportedTypes.includes(file.type);
       const isValidSize = file.size <= 10 * 1024 * 1024; // 10MB max
       
-      if (!isJpeg) {
+      if (!isValidType) {
         toast({
           title: "Invalid file type",
-          description: `${file.name} is not a JPEG file`,
+          description: `${file.name} is not a supported image format (JPEG, PNG, WebP)`,
           variant: "destructive",
         });
       }
@@ -46,7 +47,7 @@ export default function Home() {
         });
       }
       
-      return isJpeg && isValidSize;
+      return isValidType && isValidSize;
     });
 
     if (validFiles.length === 0) return;
@@ -64,6 +65,10 @@ export default function Home() {
     // Create file objects with thumbnails
     const filePromises = validFiles.map(async (file) => {
       const thumbnailUrl = await createThumbnail(file);
+      const originalFormat = file.type === 'image/png' ? 'png' as const : 
+                           file.type === 'image/webp' ? 'webp' as const : 'jpeg' as const;
+      const wasConverted = originalFormat !== 'jpeg';
+      
       return {
         id: generateId(),
         name: file.name,
@@ -71,6 +76,8 @@ export default function Home() {
         status: 'pending' as const,
         originalFile: file,
         thumbnailUrl,
+        originalFormat,
+        wasConverted,
       };
     });
 
@@ -98,8 +105,12 @@ export default function Home() {
         const x = (size - img.width * scale) / 2;
         const y = (size - img.height * scale) / 2;
         
-        ctx?.clearRect(0, 0, size, size);
-        ctx?.drawImage(img, x, y, img.width * scale, img.height * scale);
+        // Fill with white background for transparency handling
+        if (ctx) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
+        }
         
         resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
