@@ -88,12 +88,12 @@ export default function SignUp() {
             </div>
             <div className="flex items-center space-x-2">
               <Button 
-                asChild
                 variant="outline"
                 size="sm"
                 data-testid="header-login-button"
+                onClick={() => window.location.href = '/api/login'}
               >
-                <a href="/api/login">Sign In</a>
+                Sign In
               </Button>
             </div>
           </div>
@@ -119,16 +119,14 @@ export default function SignUp() {
             </p>
 
             <Button 
-              asChild
               size="lg"
               className="text-base px-8 py-6 h-auto mb-4"
               data-testid="main-signup-button"
+              onClick={() => window.location.href = '/api/login?intent=signup'}
             >
-              <a href="/api/login?intent=signup">
-                <FileImage className="w-5 h-5 mr-2" />
-                Create Free Account
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </a>
+              <FileImage className="w-5 h-5 mr-2" />
+              Create Free Account
+              <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
             
             <p className="text-sm text-muted-foreground">
@@ -221,15 +219,13 @@ export default function SignUp() {
                     
                     <div className="pt-4">
                       <Button 
-                        asChild
                         variant={plan.ctaVariant}
                         size="lg"
                         className="w-full"
                         data-testid={`plan-cta-${index}`}
+                        onClick={() => window.location.href = '/api/login?intent=signup'}
                       >
-                        <a href="/api/login?intent=signup">
-                          {plan.cta}
-                        </a>
+                        {plan.cta}
                       </Button>
                     </div>
                   </CardContent>
@@ -249,16 +245,12 @@ export default function SignUp() {
               Create your free account now and start optimizing your images in seconds.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-              <Button asChild size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-signup-button">
-                <a href="/api/login?intent=signup">
-                  <FileImage className="w-5 h-5 mr-2" />
-                  Create Free Account
-                </a>
+              <Button size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-signup-button" onClick={() => window.location.href = '/api/login?intent=signup'}>
+                <FileImage className="w-5 h-5 mr-2" />
+                Create Free Account
               </Button>
-              <Button asChild variant="outline" size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-login-button">
-                <a href="/api/login">
-                  Sign In
-                </a>
+              <Button variant="outline" size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-login-button" onClick={() => window.location.href = '/api/login'}>
+                Sign In
               </Button>
             </div>
           </div>

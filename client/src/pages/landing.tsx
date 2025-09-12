@@ -95,19 +95,19 @@ export default function Landing() {
             </div>
             <div className="hidden sm:flex items-center space-x-2">
               <Button 
-                asChild
                 variant="outline"
                 size="sm"
                 data-testid="header-signup-button"
+                onClick={() => window.location.href = '/api/login?intent=signup'}
               >
-                <a href="/api/login?intent=signup">Sign Up</a>
+                Sign Up
               </Button>
               <Button 
-                asChild
                 size="sm"
                 data-testid="header-login-button"
+                onClick={() => window.location.href = '/api/login'}
               >
-                <a href="/api/login">Sign In</a>
+                Sign In
               </Button>
             </div>
           </div>
@@ -136,15 +136,13 @@ export default function Landing() {
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
                 <Button 
-                  asChild
                   size="lg"
                   className="text-base px-8 py-6 h-auto"
                   data-testid="hero-cta-button"
+                  onClick={() => window.location.href = '/api/login?intent=signup'}
                 >
-                  <a href="/api/login?intent=signup">
-                    <FileImage className="w-5 h-5 mr-2" />
-                    Get Started Free
-                  </a>
+                  <FileImage className="w-5 h-5 mr-2" />
+                  Get Started Free
                 </Button>
                 
                 <div className="flex items-center text-muted-foreground text-sm">
@@ -304,10 +302,8 @@ export default function Landing() {
                     </div>
                     <h3 className="text-2xl font-bold text-foreground mb-4">Ready to Get Started?</h3>
                     <p className="text-muted-foreground mb-6">Join thousands of users who trust our compression tool for their image optimization needs.</p>
-                    <Button asChild size="lg" data-testid="benefits-cta-button">
-                      <a href="/api/login?intent=signup">
-                        Start Compressing Now
-                      </a>
+                    <Button size="lg" data-testid="benefits-cta-button" onClick={() => window.location.href = '/api/login?intent=signup'}>
+                      Start Compressing Now
                     </Button>
                   </div>
                 </div>
@@ -401,11 +397,9 @@ export default function Landing() {
             <p className="text-lg text-muted-foreground mb-8" data-testid="final-cta-description">
               Join thousands of users who have already optimized millions of images with our free compression tool.
             </p>
-            <Button asChild size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-cta-button">
-              <a href="/api/login?intent=signup">
-                <FileImage className="w-5 h-5 mr-2" />
-                Get Started Now - It's Free
-              </a>
+            <Button size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-cta-button" onClick={() => window.location.href = '/api/login?intent=signup'}>
+              <FileImage className="w-5 h-5 mr-2" />
+              Get Started Now - It's Free
             </Button>
           </div>
         </section>
@@ -474,19 +468,19 @@ export default function Landing() {
             </p>
             <div className="flex items-center space-x-2">
               <Button 
-                asChild 
                 variant="outline" 
                 size="sm"
                 data-testid="footer-signup-button"
+                onClick={() => window.location.href = '/api/login?intent=signup'}
               >
-                <a href="/api/login?intent=signup">Sign Up</a>
+                Sign Up
               </Button>
               <Button 
-                asChild 
                 size="sm"
                 data-testid="footer-login-button"
+                onClick={() => window.location.href = '/api/login'}
               >
-                <a href="/api/login">Sign In</a>
+                Sign In
               </Button>
             </div>
           </div>
