@@ -1,19 +1,27 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import express from "express";
 import Stripe from "stripe";
 import { storage } from "./storage";
 import { insertCompressionJobSchema, insertUserSettingSchema, insertSubscriptionSchema } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 
-// Initialize Stripe (check for secrets)
+// Initialize Stripe (check for secrets with fallback to testing keys)
 let stripe: Stripe | undefined;
-if (process.env.STRIPE_SECRET_KEY) {
-  stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
-    apiVersion: "2025-08-27.basil",
+const stripeSecretKey = process.env.STRIPE_SECRET_KEY || process.env.TESTING_STRIPE_SECRET_KEY;
+if (stripeSecretKey) {
+  stripe = new Stripe(stripeSecretKey, {
+    apiVersion: "2023-10-16" as any,
   });
+  console.log(`Stripe initialized with ${process.env.STRIPE_SECRET_KEY ? 'production' : 'testing'} key`);
+} else {
+  console.warn('No Stripe secret key found. Both STRIPE_SECRET_KEY and TESTING_STRIPE_SECRET_KEY are missing.');
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Stripe webhook needs raw body for signature verification
+  app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }));
+  
   // Auth middleware
   await setupAuth(app);
 
@@ -30,9 +38,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Compression jobs routes
-  app.post("/api/compression-jobs", async (req, res) => {
+  app.post("/api/compression-jobs", async (req: any, res) => {
     try {
       const validatedJob = insertCompressionJobSchema.parse(req.body);
+      
+      // Add userId if user is authenticated
+      if (req.user?.claims?.sub) {
+        validatedJob.userId = req.user.claims.sub;
+        
+        // Check quota for authenticated users
+        const quotaCheck = await storage.canUserCompress(
+          req.user.claims.sub,
+          validatedJob.originalSize || 0,
+          1 // Single file
+        );
+        
+        if (!quotaCheck.allowed) {
+          return res.status(429).json({ error: quotaCheck.reason });
+        }
+      }
+      
       const job = await storage.createCompressionJob(validatedJob);
       res.json(job);
     } catch (error) {
@@ -273,7 +298,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     let event: Stripe.Event;
 
     try {
-      event = stripe.webhooks.constructEvent(req.body, sig as string, process.env.STRIPE_WEBHOOK_SECRET || '');
+      const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || process.env.TESTING_STRIPE_WEBHOOK_SECRET || '';
+      event = stripe.webhooks.constructEvent(req.body, sig as string, webhookSecret);
     } catch (err: any) {
       console.error("Webhook signature verification failed:", err.message);
       return res.status(400).send(`Webhook Error: ${err.message}`);
@@ -287,7 +313,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const customerId = subscription.customer as string;
           
           // Find user by Stripe customer ID
-          const user = await storage.getUser(subscription.metadata?.userId || '');
+          const users = await storage.getUsersByStripeCustomerId(customerId);
+          const user = users.length > 0 ? users[0] : null;
           if (!user) {
             console.error('User not found for subscription:', subscription.id);
             break;
@@ -308,7 +335,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         case 'customer.subscription.deleted': {
           const subscription = event.data.object as Stripe.Subscription;
-          const user = await storage.getUser(subscription.metadata?.userId || '');
+          const customerId = subscription.customer as string;
+          
+          // Find user by Stripe customer ID
+          const users = await storage.getUsersByStripeCustomerId(customerId);
+          const user = users.length > 0 ? users[0] : null;
           
           if (user) {
             await storage.updateSubscription(user.id, {
@@ -325,7 +356,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           if (subscriptionId) {
             const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-            const user = await storage.getUser(subscription.metadata?.userId || '');
+            const customerId = subscription.customer as string;
+            
+            // Find user by Stripe customer ID
+            const users = await storage.getUsersByStripeCustomerId(customerId);
+            const user = users.length > 0 ? users[0] : null;
             
             if (user) {
               await storage.updateSubscription(user.id, {

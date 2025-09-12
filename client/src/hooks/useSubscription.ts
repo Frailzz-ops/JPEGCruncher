@@ -16,7 +16,9 @@ export function useSubscription() {
   } = useQuery<Subscription>({
     queryKey: ['/api/subscription'],
     enabled: isAuthenticated,
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 30 * 1000, // 30 seconds - reduced for faster updates
+    gcTime: 2 * 60 * 1000, // 2 minutes
+    refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
 
   // Fetch usage stats
@@ -27,7 +29,9 @@ export function useSubscription() {
   } = useQuery<UsageStats>({
     queryKey: ['/api/usage-stats'],
     enabled: isAuthenticated,
-    staleTime: 2 * 60 * 1000, // 2 minutes
+    staleTime: 15 * 1000, // 15 seconds - reduced for faster updates
+    gcTime: 60 * 1000, // 1 minute
+    refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
 
   // Create checkout session mutation
@@ -35,6 +39,9 @@ export function useSubscription() {
     mutationFn: () => apiRequest('POST', '/api/billing/checkout'),
     onSuccess: async (response) => {
       const data = await response.json();
+      // Refresh subscription data to reflect any changes
+      queryClient.invalidateQueries({ queryKey: ['/api/subscription'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
       if (data.url) {
         window.location.href = data.url;
       }
@@ -54,6 +61,9 @@ export function useSubscription() {
     mutationFn: () => apiRequest('POST', '/api/billing/portal'),
     onSuccess: async (response) => {
       const data = await response.json();
+      // Refresh subscription data to reflect any changes from portal
+      queryClient.invalidateQueries({ queryKey: ['/api/subscription'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
       if (data.url) {
         window.location.href = data.url;
       }

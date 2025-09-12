@@ -125,7 +125,9 @@ export function UploadProgress({ files, maxFiles, maxFileSize, className }: Uplo
                   <span className="text-muted-foreground">Space Saved:</span>
                   <span className="font-medium text-blue-600 dark:text-blue-400" data-testid="text-saved-total">
                     {formatFileSize(totalOriginalSize - totalCompressedSize)}
-                    {" "}({Math.round((1 - totalCompressedSize / totalOriginalSize) * 100)}%)
+                    {totalOriginalSize > 0 && totalCompressedSize > 0 && 
+                      ` (${Math.round((1 - totalCompressedSize / totalOriginalSize) * 100)}%)`
+                    }
                   </span>
                 </div>
               </>

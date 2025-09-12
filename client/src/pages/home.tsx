@@ -46,6 +46,12 @@ export default function Home() {
   // Mutation to create compression jobs in the database
   const createJobMutation = useMutation({
     mutationFn: (jobData: any) => apiRequest('POST', '/api/compression-jobs', jobData),
+    onSuccess: () => {
+      // Invalidate usage stats to update quota display
+      if (isAuthenticated) {
+        queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
+      }
+    },
     onError: (error) => {
       console.error('Failed to create compression job:', error);
     },
@@ -56,9 +62,13 @@ export default function Home() {
     mutationFn: ({ id, updates }: { id: number; updates: any }) => 
       apiRequest('PUT', `/api/compression-jobs/${id}`, updates),
     onSuccess: () => {
-      // Invalidate queries to refresh history
+      // Invalidate queries to refresh history and usage stats
       queryClient.invalidateQueries({ queryKey: ['/api/compression-jobs/session', sessionId] });
       queryClient.invalidateQueries({ queryKey: ['/api/compression-stats', sessionId] });
+      // Invalidate usage stats to update quota display
+      if (isAuthenticated) {
+        queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
+      }
     },
     onError: (error) => {
       console.error('Failed to update compression job:', error);

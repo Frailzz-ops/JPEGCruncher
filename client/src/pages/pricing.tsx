@@ -74,6 +74,9 @@ export default function Pricing() {
     mutationFn: () => apiRequest('POST', '/api/billing/checkout'),
     onSuccess: async (response) => {
       const data = await response.json();
+      // Refresh subscription data to reflect any changes
+      queryClient.invalidateQueries({ queryKey: ['/api/subscription'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
       if (data.url) {
         window.location.href = data.url;
       }
