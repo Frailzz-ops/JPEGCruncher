@@ -6,6 +6,7 @@ import { FileList } from "@/components/file-list";
 import { DownloadSection } from "@/components/download-section";
 import { CompressionHistory } from "@/components/compression-history";
 import { SettingsPanel } from "@/components/settings-panel";
+import { UploadProgress } from "@/components/upload-progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type CompressedImage, type CompressionStats } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
@@ -451,7 +452,12 @@ export default function Home() {
           <TabsContent value="compress" className="space-y-8">
             {/* Upload Section */}
             <div className="bg-card rounded-lg border border-border p-6 shadow-sm">
-              <DragDropZone onFilesAdded={handleFilesAdded} />
+              <DragDropZone 
+                onFilesAdded={handleFilesAdded}
+                maxFiles={10}
+                maxFileSize={10 * 1024 * 1024} // 10MB
+                currentFileCount={files.length}
+              />
             </div>
 
             {/* Compression Settings */}
@@ -471,6 +477,15 @@ export default function Home() {
               isCollapsed={advancedCollapsed}
               onToggleCollapse={() => setAdvancedCollapsed(!advancedCollapsed)}
             />
+
+            {/* Upload Progress Summary */}
+            {files.length > 0 && (
+              <UploadProgress 
+                files={files}
+                maxFiles={10}
+                maxFileSize={10 * 1024 * 1024}
+              />
+            )}
 
             {/* File List */}
             {files.length > 0 && (
