@@ -94,7 +94,16 @@ export default function Home() {
 
     // Create file objects with thumbnails
     const filePromises = validFiles.map(async (file) => {
-      const thumbnailUrl = await createThumbnail(file);
+      let thumbnailUrl: string | undefined;
+      
+      try {
+        thumbnailUrl = await createThumbnail(file);
+      } catch (error) {
+        console.error('Failed to create thumbnail for', file.name, ':', error);
+        // Continue without thumbnail - the FileItem component will show a placeholder
+        thumbnailUrl = undefined;
+      }
+      
       const originalFormat = file.type === 'image/png' ? 'png' as const : 
                            file.type === 'image/webp' ? 'webp' as const : 'jpeg' as const;
       const wasConverted = originalFormat !== 'jpeg';
@@ -121,31 +130,56 @@ export default function Home() {
   }, [files.length, toast]);
 
   const createThumbnail = async (file: File): Promise<string> => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
+      
+      if (!ctx) {
+        reject(new Error('Could not get canvas context'));
+        return;
+      }
+
       const img = new Image();
       
       img.onload = () => {
-        const size = 150;
-        canvas.width = size;
-        canvas.height = size;
-        
-        const scale = Math.min(size / img.width, size / img.height);
-        const x = (size - img.width * scale) / 2;
-        const y = (size - img.height * scale) / 2;
-        
-        // Fill with white background for transparency handling
-        if (ctx) {
+        try {
+          const size = 150;
+          canvas.width = size;
+          canvas.height = size;
+          
+          // Enable high-quality image smoothing
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          
+          const scale = Math.min(size / img.width, size / img.height);
+          const x = (size - img.width * scale) / 2;
+          const y = (size - img.height * scale) / 2;
+          
+          // Fill with white background for transparency handling
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, 0, size, size);
           ctx.drawImage(img, x, y, img.width * scale, img.height * scale);
+          
+          const thumbnailDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          
+          // Clean up the object URL
+          URL.revokeObjectURL(img.src);
+          
+          resolve(thumbnailDataUrl);
+        } catch (error) {
+          URL.revokeObjectURL(img.src);
+          reject(error);
         }
-        
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
       
-      img.src = URL.createObjectURL(file);
+      img.onerror = (error) => {
+        URL.revokeObjectURL(img.src);
+        reject(new Error('Failed to load image for thumbnail'));
+      };
+      
+      // Create object URL for the image
+      const objectUrl = URL.createObjectURL(file);
+      img.src = objectUrl;
     });
   };
 
@@ -171,7 +205,8 @@ export default function Home() {
       };
       
       const response = await createJobMutation.mutateAsync(jobData);
-      jobId = response.id;
+      const responseData = await response.json();
+      jobId = responseData.id;
     } catch (error) {
       console.error('Failed to create compression job:', error);
       // Continue with compression even if database save fails

@@ -1,5 +1,15 @@
 import { type CompressionOptions } from "@shared/schema";
-import { encode as jpegEncode } from '@jsquash/jpeg';
+
+// Dynamically import @jsquash/jpeg to handle loading errors gracefully
+async function loadJpegEncoder() {
+  try {
+    const { encode } = await import('@jsquash/jpeg');
+    return encode;
+  } catch (error) {
+    console.warn('Failed to load advanced JPEG encoder:', error);
+    return null;
+  }
+}
 
 export async function compressImage(file: File, options: CompressionOptions): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -31,30 +41,37 @@ export async function compressImage(file: File, options: CompressionOptions): Pr
         // Get image data from canvas
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-        try {
-          // Use @jsquash/jpeg for advanced compression options
-          const compressedData = await jpegEncode(imageData, {
-            quality: options.quality,
-            progressive: options.progressive,
-            optimize_coding: options.optimizeHuffman,
-          });
+        // Try to use advanced JPEG encoder, fall back to canvas if it fails
+        const jpegEncode = await loadJpegEncoder();
+        
+        if (jpegEncode && options.progressive) {
+          try {
+            // Use @jsquash/jpeg for advanced compression options
+            const compressedData = await jpegEncode(imageData, {
+              quality: options.quality,
+              progressive: options.progressive,
+              optimize_coding: options.optimizeHuffman,
+            });
 
-          resolve(new Blob([compressedData], { type: 'image/jpeg' }));
-        } catch (jpegError) {
-          console.warn('Advanced JPEG encoding failed, falling back to canvas:', jpegError);
-          // Fallback to canvas compression
-          canvas.toBlob(
-            (blob) => {
-              if (blob) {
-                resolve(blob);
-              } else {
-                reject(new Error('Failed to compress image with fallback'));
-              }
-            },
-            'image/jpeg',
-            options.quality / 100
-          );
+            resolve(new Blob([compressedData], { type: 'image/jpeg' }));
+            return;
+          } catch (jpegError) {
+            console.warn('Advanced JPEG encoding failed, falling back to canvas:', jpegError);
+          }
         }
+        
+        // Use canvas compression (more reliable)
+        canvas.toBlob(
+          (blob) => {
+            if (blob) {
+              resolve(blob);
+            } else {
+              reject(new Error('Failed to compress image'));
+            }
+          },
+          'image/jpeg',
+          options.quality / 100
+        );
       } catch (error) {
         reject(error);
       }
