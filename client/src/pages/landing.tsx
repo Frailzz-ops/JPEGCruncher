@@ -93,14 +93,23 @@ export default function Landing() {
                 <p className="text-xs text-muted-foreground">Professional Image Compression</p>
               </div>
             </div>
-            <Button 
-              asChild
-              size="sm"
-              data-testid="header-login-button"
-              className="hidden sm:inline-flex"
-            >
-              <a href="/api/login">Sign In</a>
-            </Button>
+            <div className="hidden sm:flex items-center space-x-2">
+              <Button 
+                asChild
+                variant="outline"
+                size="sm"
+                data-testid="header-signup-button"
+              >
+                <a href="/api/login?intent=signup">Sign Up</a>
+              </Button>
+              <Button 
+                asChild
+                size="sm"
+                data-testid="header-login-button"
+              >
+                <a href="/api/login">Sign In</a>
+              </Button>
+            </div>
           </div>
         </div>
       </header>
@@ -132,9 +141,9 @@ export default function Landing() {
                   className="text-base px-8 py-6 h-auto"
                   data-testid="hero-cta-button"
                 >
-                  <a href="/api/login">
+                  <a href="/api/login?intent=signup">
                     <FileImage className="w-5 h-5 mr-2" />
-                    Start Compressing Images
+                    Get Started Free
                   </a>
                 </Button>
                 
@@ -296,7 +305,7 @@ export default function Landing() {
                     <h3 className="text-2xl font-bold text-foreground mb-4">Ready to Get Started?</h3>
                     <p className="text-muted-foreground mb-6">Join thousands of users who trust our compression tool for their image optimization needs.</p>
                     <Button asChild size="lg" data-testid="benefits-cta-button">
-                      <a href="/api/login">
+                      <a href="/api/login?intent=signup">
                         Start Compressing Now
                       </a>
                     </Button>
@@ -393,7 +402,7 @@ export default function Landing() {
               Join thousands of users who have already optimized millions of images with our free compression tool.
             </p>
             <Button asChild size="lg" className="text-base px-8 py-6 h-auto" data-testid="final-cta-button">
-              <a href="/api/login">
+              <a href="/api/login?intent=signup">
                 <FileImage className="w-5 h-5 mr-2" />
                 Get Started Now - It's Free
               </a>
@@ -463,10 +472,17 @@ export default function Landing() {
             <p className="text-sm text-muted-foreground mb-4 sm:mb-0">
               © 2024 JPEG Compressor. Built with ❤️ for creators worldwide.
             </p>
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2">
               <Button 
                 asChild 
                 variant="outline" 
+                size="sm"
+                data-testid="footer-signup-button"
+              >
+                <a href="/api/login?intent=signup">Sign Up</a>
+              </Button>
+              <Button 
+                asChild 
                 size="sm"
                 data-testid="footer-login-button"
               >

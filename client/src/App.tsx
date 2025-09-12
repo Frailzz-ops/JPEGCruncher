@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import Home from "@/pages/home";
 import Landing from "@/pages/landing";
 import Pricing from "@/pages/pricing";
+import SignUp from "@/pages/signup";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -15,6 +16,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/pricing" component={Pricing} />
+      <Route path="/signup" component={SignUp} />
       {isLoading || !isAuthenticated ? (
         <Route path="/" component={Landing} />
       ) : (
