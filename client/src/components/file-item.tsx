@@ -2,7 +2,7 @@ import { type CompressedImage } from "@shared/schema";
 import { formatFileSize } from "@/lib/file-utils";
 import { Progress } from "@/components/ui/progress";
 import { ImagePreviewModal } from "@/components/image-preview";
-import { Eye } from "lucide-react";
+import { Eye, X, Image, Loader2, Download, RotateCcw } from "lucide-react";
 
 interface FileItemProps {
   file: CompressedImage;
@@ -64,7 +64,7 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
             title="Processing"
             data-testid={`button-processing-${file.id}`}
           >
-            <i className="fas fa-spinner fa-spin"></i>
+            <Loader2 className="h-4 w-4 animate-spin" />
           </button>
         );
       case 'completed':
@@ -75,7 +75,7 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
             title="Download"
             data-testid={`button-download-${file.id}`}
           >
-            <i className="fas fa-download"></i>
+            <Download className="h-4 w-4" />
           </button>
         );
       case 'error':
@@ -86,7 +86,7 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
             title="Retry"
             data-testid={`button-retry-${file.id}`}
           >
-            <i className="fas fa-redo"></i>
+            <RotateCcw className="h-4 w-4" />
           </button>
         );
       default:
@@ -106,7 +106,7 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
           />
         ) : (
           <div className="w-full h-full bg-muted flex items-center justify-center">
-            <i className="fas fa-image text-muted-foreground"></i>
+            <Image className="h-6 w-6 text-muted-foreground" />
           </div>
         )}
       </div>
@@ -159,7 +159,7 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
           title="Remove"
           data-testid={`button-remove-${file.id}`}
         >
-          <i className="fas fa-times"></i>
+          <X className="h-4 w-4" />
         </button>
       </div>
     </div>
