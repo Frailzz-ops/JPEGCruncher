@@ -43,6 +43,7 @@ export type CompressionStats = z.infer<typeof compressionStatsSchema>;
 export const compressionJobs = pgTable("compression_jobs", {
   id: serial("id").primaryKey(),
   sessionId: varchar("session_id", { length: 256 }).notNull(),
+  userId: varchar("user_id", { length: 256 }), // For quota tracking when user is authenticated
   fileName: varchar("file_name", { length: 256 }).notNull(),
   originalSize: integer("original_size").notNull(),
   compressedSize: integer("compressed_size"),
@@ -83,8 +84,25 @@ export const users = pgTable("users", {
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
+  stripeCustomerId: varchar("stripe_customer_id"),
+  stripeSubscriptionId: varchar("stripe_subscription_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Subscriptions table for managing user subscription plans
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  userId: varchar("user_id", { length: 256 }).notNull(),
+  plan: varchar("plan", { length: 20 }).notNull().default("free"), // 'free' or 'premium'
+  status: varchar("status", { length: 20 }).notNull().default("active"), // 'active', 'canceled', 'past_due', etc.
+  stripeCustomerId: varchar("stripe_customer_id", { length: 256 }),
+  stripeSubscriptionId: varchar("stripe_subscription_id", { length: 256 }),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 // Types for database operations
@@ -94,10 +112,46 @@ export type UserSetting = typeof userSettings.$inferSelect;
 export type InsertUserSetting = typeof userSettings.$inferInsert;
 export type User = typeof users.$inferSelect;
 export type UpsertUser = typeof users.$inferInsert;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type InsertSubscription = typeof subscriptions.$inferInsert;
 
 // Insert schemas for validation
 export const insertCompressionJobSchema = createInsertSchema(compressionJobs).omit({ id: true, createdAt: true });
 export const insertUserSettingSchema = createInsertSchema(userSettings).omit({ id: true, updatedAt: true });
+export const insertSubscriptionSchema = createInsertSchema(subscriptions).omit({ id: true, createdAt: true, updatedAt: true });
 
 export type InsertCompressionJobType = z.infer<typeof insertCompressionJobSchema>;
 export type InsertUserSettingType = z.infer<typeof insertUserSettingSchema>;
+export type InsertSubscriptionType = z.infer<typeof insertSubscriptionSchema>;
+
+// Subscription plans and limits schema
+export const subscriptionPlanSchema = z.object({
+  name: z.enum(['free', 'premium']),
+  displayName: z.string(),
+  price: z.number(),
+  currency: z.string(),
+  interval: z.enum(['month', 'year']),
+  features: z.object({
+    maxImagesPerDay: z.number(),
+    maxFileSize: z.number(), // in bytes
+    maxBatchSize: z.number(),
+    maxConcurrentJobs: z.number(),
+    priorityProcessing: z.boolean(),
+    advancedSettings: z.boolean(),
+    emailSupport: z.boolean(),
+  }),
+});
+
+export type SubscriptionPlan = z.infer<typeof subscriptionPlanSchema>;
+
+// Usage tracking schema
+export const usageStatsSchema = z.object({
+  imagesCompressedToday: z.number(),
+  totalImagesCompressed: z.number(),
+  totalSpaceSaved: z.number(),
+  currentPlan: z.enum(['free', 'premium']),
+  isOverLimit: z.boolean(),
+  daysUntilReset: z.number().optional(),
+});
+
+export type UsageStats = z.infer<typeof usageStatsSchema>;

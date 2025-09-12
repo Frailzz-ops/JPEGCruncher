@@ -6,12 +6,16 @@ import {
   type CompressionOptions,
   type User,
   type UpsertUser,
+  type Subscription,
+  type InsertSubscription,
+  type UsageStats,
   compressionJobs,
   userSettings,
-  users
+  users,
+  subscriptions
 } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, and, gte, desc, count } from "drizzle-orm";
 
 export interface IStorage {
   // User operations
@@ -30,6 +34,18 @@ export interface IStorage {
   getUserSettings(sessionId: string): Promise<UserSetting | undefined>;
   saveUserSettings(settings: InsertUserSetting): Promise<UserSetting>;
   updateUserSettings(sessionId: string, updates: Partial<InsertUserSetting>): Promise<UserSetting | undefined>;
+  
+  // Subscription management
+  getSubscription(userId: string): Promise<Subscription | undefined>;
+  upsertSubscription(subscription: InsertSubscription): Promise<Subscription>;
+  updateSubscription(userId: string, updates: Partial<InsertSubscription>): Promise<Subscription | undefined>;
+  isPremiumUser(userId: string): Promise<boolean>;
+  
+  // Usage tracking and quota enforcement
+  getUserUsageToday(userId: string): Promise<number>;
+  getUserUsageStats(userId: string): Promise<UsageStats>;
+  canUserCompress(userId: string, fileSize: number, batchSize: number): Promise<{ allowed: boolean; reason?: string }>;
+  getCompressionJobsByUser(userId: string): Promise<CompressionJob[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -107,6 +123,138 @@ export class DatabaseStorage implements IStorage {
       .where(eq(userSettings.sessionId, sessionId))
       .returning();
     return settings;
+  }
+
+  // Subscription management methods
+  async getSubscription(userId: string): Promise<Subscription | undefined> {
+    const [subscription] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId));
+    return subscription;
+  }
+
+  async upsertSubscription(subscriptionData: InsertSubscription): Promise<Subscription> {
+    const [subscription] = await db
+      .insert(subscriptions)
+      .values(subscriptionData)
+      .onConflictDoUpdate({
+        target: subscriptions.userId,
+        set: {
+          ...subscriptionData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return subscription;
+  }
+
+  async updateSubscription(userId: string, updates: Partial<InsertSubscription>): Promise<Subscription | undefined> {
+    const [subscription] = await db
+      .update(subscriptions)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(subscriptions.userId, userId))
+      .returning();
+    return subscription;
+  }
+
+  async isPremiumUser(userId: string): Promise<boolean> {
+    const subscription = await this.getSubscription(userId);
+    return subscription?.plan === 'premium' && subscription?.status === 'active' && 
+           (!subscription.currentPeriodEnd || subscription.currentPeriodEnd > new Date());
+  }
+
+  // Usage tracking and quota enforcement
+  async getUserUsageToday(userId: string): Promise<number> {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const result = await db
+      .select({ count: count() })
+      .from(compressionJobs)
+      .where(
+        and(
+          eq(compressionJobs.userId, userId),
+          gte(compressionJobs.createdAt, today),
+          eq(compressionJobs.status, 'completed')
+        )
+      );
+    
+    return result[0]?.count || 0;
+  }
+
+  async getCompressionJobsByUser(userId: string): Promise<CompressionJob[]> {
+    return await db.select().from(compressionJobs).where(eq(compressionJobs.userId, userId)).orderBy(desc(compressionJobs.createdAt));
+  }
+
+  async getUserUsageStats(userId: string): Promise<UsageStats> {
+    const isPremium = await this.isPremiumUser(userId);
+    const usageToday = await this.getUserUsageToday(userId);
+    const jobs = await this.getCompressionJobsByUser(userId);
+    const completedJobs = jobs.filter(job => job.status === 'completed');
+    
+    const totalImagesCompressed = completedJobs.length;
+    const totalSpaceSaved = completedJobs.reduce((total, job) => total + (job.originalSize - (job.compressedSize || 0)), 0);
+    
+    // Free tier limits
+    const FREE_DAILY_LIMIT = 50;
+    const isOverLimit = !isPremium && usageToday >= FREE_DAILY_LIMIT;
+    
+    // Calculate days until reset (always 1 for daily limits)
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    tomorrow.setHours(0, 0, 0, 0);
+    const msUntilReset = tomorrow.getTime() - now.getTime();
+    const daysUntilReset = Math.ceil(msUntilReset / (1000 * 60 * 60 * 24));
+
+    return {
+      imagesCompressedToday: usageToday,
+      totalImagesCompressed,
+      totalSpaceSaved,
+      currentPlan: isPremium ? 'premium' : 'free',
+      isOverLimit,
+      daysUntilReset: isOverLimit ? daysUntilReset : undefined,
+    };
+  }
+
+  async canUserCompress(userId: string, fileSize: number, batchSize: number): Promise<{ allowed: boolean; reason?: string }> {
+    const isPremium = await this.isPremiumUser(userId);
+    const usageToday = await this.getUserUsageToday(userId);
+    
+    // Define limits based on plan
+    const limits = isPremium ? {
+      maxImagesPerDay: Infinity,
+      maxFileSize: 50 * 1024 * 1024, // 50MB
+      maxBatchSize: 100,
+    } : {
+      maxImagesPerDay: 50,
+      maxFileSize: 10 * 1024 * 1024, // 10MB
+      maxBatchSize: 10,
+    };
+
+    // Check daily limit
+    if (usageToday + batchSize > limits.maxImagesPerDay) {
+      return {
+        allowed: false,
+        reason: `Daily limit exceeded. ${isPremium ? 'Premium users' : 'Free users'} can compress ${limits.maxImagesPerDay === Infinity ? 'unlimited' : limits.maxImagesPerDay} images per day.`
+      };
+    }
+
+    // Check file size limit
+    if (fileSize > limits.maxFileSize) {
+      return {
+        allowed: false,
+        reason: `File size too large. ${isPremium ? 'Premium users' : 'Free users'} can compress files up to ${Math.round(limits.maxFileSize / (1024 * 1024))}MB.`
+      };
+    }
+
+    // Check batch size limit
+    if (batchSize > limits.maxBatchSize) {
+      return {
+        allowed: false,
+        reason: `Batch size too large. ${isPremium ? 'Premium users' : 'Free users'} can compress up to ${limits.maxBatchSize} files at once.`
+      };
+    }
+
+    return { allowed: true };
   }
 }
 

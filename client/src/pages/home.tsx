@@ -7,9 +7,11 @@ import { DownloadSection } from "@/components/download-section";
 import { CompressionHistory } from "@/components/compression-history";
 import { SettingsPanel } from "@/components/settings-panel";
 import { UploadProgress } from "@/components/upload-progress";
+import { BillingManagement } from "@/components/billing-management";
+import { UpgradePrompt, LimitReachedPrompt, FileSizeLimitPrompt, BatchSizeLimitPrompt, NearLimitPrompt } from "@/components/upgrade-prompt";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { LogOut } from "lucide-react";
+import { LogOut, Crown } from "lucide-react";
 import { type CompressedImage, type CompressionStats, type User } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
 import { type CompressionOptions } from "@shared/schema";
@@ -19,6 +21,8 @@ import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { getSessionId } from "@/lib/session";
 import { useAuth } from "@/hooks/useAuth";
+import { useSubscription } from "@/hooks/useSubscription";
+import { Link } from "wouter";
 
 export default function Home() {
   const [files, setFiles] = useState<CompressedImage[]>([]);
@@ -33,9 +37,11 @@ export default function Home() {
   });
   const [advancedCollapsed, setAdvancedCollapsed] = useState(true);
   const [activeTab, setActiveTab] = useState('compress');
+  const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
   const { toast } = useToast();
   const sessionId = getSessionId();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const subscription = useSubscription();
 
   // Mutation to create compression jobs in the database
   const createJobMutation = useMutation({
@@ -60,11 +66,38 @@ export default function Home() {
   });
 
   const handleFilesAdded = useCallback(async (newFiles: File[]) => {
+    // Check subscription limits if user is authenticated
+    if (isAuthenticated) {
+      // Check if user can upload these files based on their plan
+      for (const file of newFiles) {
+        const canCompress = await subscription.checkCanCompress(file.size, newFiles.length);
+        if (!canCompress.allowed) {
+          if (canCompress.reason?.includes('file size')) {
+            setShowUpgradePrompt(true);
+          } else if (canCompress.reason?.includes('batch size')) {
+            setShowUpgradePrompt(true);
+          } else if (canCompress.reason?.includes('daily limit')) {
+            setShowUpgradePrompt(true);
+          }
+          toast({
+            title: "Upload limit reached",
+            description: canCompress.reason,
+            variant: "destructive",
+          });
+          return;
+        }
+      }
+    }
+
+    // Get plan limits
+    const maxFileSize = subscription.isPremium ? 50 * 1024 * 1024 : 10 * 1024 * 1024; // 50MB vs 10MB
+    const maxBatchSize = subscription.isPremium ? 100 : 10; // 100 vs 10 files
+
     // Validate image files (JPEG, PNG, WebP)
     const validFiles = newFiles.filter(file => {
       const supportedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
       const isValidType = supportedTypes.includes(file.type);
-      const isValidSize = file.size <= 10 * 1024 * 1024; // 10MB max
+      const isValidSize = file.size <= maxFileSize;
       
       if (!isValidType) {
         toast({
@@ -77,9 +110,12 @@ export default function Home() {
       if (!isValidSize) {
         toast({
           title: "File too large",
-          description: `${file.name} exceeds 10MB limit`,
+          description: `${file.name} exceeds ${formatFileSize(maxFileSize)} limit`,
           variant: "destructive",
         });
+        if (!subscription.isPremium) {
+          setShowUpgradePrompt(true);
+        }
       }
       
       return isValidType && isValidSize;
@@ -87,11 +123,25 @@ export default function Home() {
 
     if (validFiles.length === 0) return;
 
-    // Check total file limit
-    if (files.length + validFiles.length > 10) {
+    // Check batch size limit
+    if (validFiles.length > maxBatchSize) {
+      toast({
+        title: "Batch size too large",
+        description: `You can upload up to ${maxBatchSize} files at once`,
+        variant: "destructive",
+      });
+      if (!subscription.isPremium) {
+        setShowUpgradePrompt(true);
+      }
+      return;
+    }
+
+    // Check total file limit (session-based for UI management)
+    const totalLimit = subscription.isPremium ? 50 : 10;
+    if (files.length + validFiles.length > totalLimit) {
       toast({
         title: "Too many files",
-        description: "Maximum 10 files allowed",
+        description: `Maximum ${totalLimit} files allowed per session`,
         variant: "destructive",
       });
       return;
@@ -436,6 +486,22 @@ export default function Home() {
               </div>
             </div>
             <div className="hidden sm:flex items-center space-x-4">
+              {/* Billing Management for authenticated users */}
+              {isAuthenticated && <BillingManagement compact />}
+              
+              <Link href="/pricing">
+                <Button variant="outline" size="sm" data-testid="button-pricing">
+                  {subscription.isPremium ? (
+                    <>
+                      <Crown className="w-4 h-4 mr-1" />
+                      Premium
+                    </>
+                  ) : (
+                    "View Plans"
+                  )}
+                </Button>
+              </Link>
+              
               {user && (
                 <div className="flex items-center space-x-3">
                   <div className="text-right">
@@ -473,6 +539,31 @@ export default function Home() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Upgrade Prompts */}
+        {showUpgradePrompt && !subscription.isPremium && (
+          <div className="mb-6">
+            <UpgradePrompt 
+              onClose={() => setShowUpgradePrompt(false)} 
+              compact
+              variant="alert"
+            />
+          </div>
+        )}
+        
+        {/* Near Limit Warning */}
+        {subscription.isNearLimit && (
+          <div className="mb-6">
+            <NearLimitPrompt />
+          </div>
+        )}
+        
+        {/* Limit Reached Alert */}
+        {subscription.isOverLimit && (
+          <div className="mb-6">
+            <LimitReachedPrompt />
+          </div>
+        )}
+
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid w-full grid-cols-3 mb-8" data-testid="tabs-navigation">
             <TabsTrigger value="compress" data-testid="tab-compress">Compress Images</TabsTrigger>
