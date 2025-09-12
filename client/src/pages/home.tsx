@@ -8,7 +8,9 @@ import { CompressionHistory } from "@/components/compression-history";
 import { SettingsPanel } from "@/components/settings-panel";
 import { UploadProgress } from "@/components/upload-progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { type CompressedImage, type CompressionStats } from "@shared/schema";
+import { Button } from "@/components/ui/button";
+import { LogOut } from "lucide-react";
+import { type CompressedImage, type CompressionStats, type User } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
 import { type CompressionOptions } from "@shared/schema";
 import { formatFileSize, generateId } from "@/lib/file-utils";
@@ -16,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { getSessionId } from "@/lib/session";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function Home() {
   const [files, setFiles] = useState<CompressedImage[]>([]);
@@ -32,6 +35,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('compress');
   const { toast } = useToast();
   const sessionId = getSessionId();
+  const { user } = useAuth();
 
   // Mutation to create compression jobs in the database
   const createJobMutation = useMutation({
@@ -432,10 +436,37 @@ export default function Home() {
               </div>
             </div>
             <div className="hidden sm:flex items-center space-x-4">
-              <div className="text-right">
-                <p className="text-sm font-medium text-foreground">Free & Secure</p>
-                <p className="text-xs text-muted-foreground">Images processed locally</p>
-              </div>
+              {user && (
+                <div className="flex items-center space-x-3">
+                  <div className="text-right">
+                    <p className="text-sm font-medium text-foreground">
+                      {user.firstName || user.lastName 
+                        ? `${user.firstName || ''} ${user.lastName || ''}`.trim()
+                        : user.email
+                      }
+                    </p>
+                    <p className="text-xs text-muted-foreground">Signed in</p>
+                  </div>
+                  {user.profileImageUrl && (
+                    <img 
+                      src={user.profileImageUrl} 
+                      alt="Profile" 
+                      className="w-8 h-8 rounded-full object-cover"
+                      data-testid="img-profile"
+                    />
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.location.href = '/api/logout'}
+                    data-testid="button-logout"
+                    className="flex items-center space-x-2"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Sign Out</span>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </div>

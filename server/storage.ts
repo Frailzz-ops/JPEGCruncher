@@ -3,10 +3,22 @@ import {
   type InsertCompressionJob,
   type UserSetting,
   type InsertUserSetting,
-  type CompressionOptions
+  type CompressionOptions,
+  type User,
+  type UpsertUser,
+  compressionJobs,
+  userSettings,
+  users
 } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
+  // User operations
+  // (IMPORTANT) these user operations are mandatory for Replit Auth.
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
   // Compression jobs
   createCompressionJob(job: InsertCompressionJob): Promise<CompressionJob>;
   updateCompressionJob(id: number, updates: Partial<InsertCompressionJob>): Promise<CompressionJob | undefined>;
@@ -20,53 +32,51 @@ export interface IStorage {
   updateUserSettings(sessionId: string, updates: Partial<InsertUserSetting>): Promise<UserSetting | undefined>;
 }
 
-export class MemStorage implements IStorage {
-  private compressionJobs: Map<number, CompressionJob>;
-  private userSettings: Map<string, UserSetting>;
-  private nextJobId: number;
+export class DatabaseStorage implements IStorage {
+  // User operations
+  // (IMPORTANT) these user operations are mandatory for Replit Auth.
 
-  constructor() {
-    this.compressionJobs = new Map();
-    this.userSettings = new Map();
-    this.nextJobId = 1;
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
   }
 
   async createCompressionJob(job: InsertCompressionJob): Promise<CompressionJob> {
-    const id = this.nextJobId++;
-    const createdAt = new Date();
-    const compressionJob: CompressionJob = { 
-      ...job, 
-      id, 
-      createdAt,
-      compressedSize: job.compressedSize ?? null,
-      compressionRatio: job.compressionRatio ?? null,
-      error: job.error ?? null,
-      compressionOptions: job.compressionOptions ?? null,
-      originalFormat: job.originalFormat ?? null,
-      wasConverted: job.wasConverted ?? null,
-      status: job.status ?? "pending",
-    };
-    this.compressionJobs.set(id, compressionJob);
+    const [compressionJob] = await db.insert(compressionJobs).values(job).returning();
     return compressionJob;
   }
 
   async updateCompressionJob(id: number, updates: Partial<InsertCompressionJob>): Promise<CompressionJob | undefined> {
-    const job = this.compressionJobs.get(id);
-    if (!job) return undefined;
-    
-    const updatedJob = { ...job, ...updates };
-    this.compressionJobs.set(id, updatedJob);
-    return updatedJob;
+    const [job] = await db
+      .update(compressionJobs)
+      .set(updates)
+      .where(eq(compressionJobs.id, id))
+      .returning();
+    return job;
   }
 
   async getCompressionJob(id: number): Promise<CompressionJob | undefined> {
-    return this.compressionJobs.get(id);
+    const [job] = await db.select().from(compressionJobs).where(eq(compressionJobs.id, id));
+    return job;
   }
 
   async getCompressionJobsBySession(sessionId: string): Promise<CompressionJob[]> {
-    return Array.from(this.compressionJobs.values()).filter(
-      job => job.sessionId === sessionId
-    );
+    return await db.select().from(compressionJobs).where(eq(compressionJobs.sessionId, sessionId));
   }
 
   async getCompressionStats(sessionId: string): Promise<{ totalFiles: number; spaceSaved: number; averageReduction: number }> {
@@ -81,30 +91,23 @@ export class MemStorage implements IStorage {
   }
 
   async getUserSettings(sessionId: string): Promise<UserSetting | undefined> {
-    return this.userSettings.get(sessionId);
+    const [settings] = await db.select().from(userSettings).where(eq(userSettings.sessionId, sessionId));
+    return settings;
   }
 
   async saveUserSettings(settings: InsertUserSetting): Promise<UserSetting> {
-    const id = Date.now(); // Simple ID for memory storage
-    const updatedAt = new Date();
-    const userSetting: UserSetting = { 
-      ...settings, 
-      id, 
-      updatedAt,
-      maxConcurrentJobs: settings.maxConcurrentJobs ?? null,
-    };
-    this.userSettings.set(settings.sessionId, userSetting);
+    const [userSetting] = await db.insert(userSettings).values(settings).returning();
     return userSetting;
   }
 
   async updateUserSettings(sessionId: string, updates: Partial<InsertUserSetting>): Promise<UserSetting | undefined> {
-    const settings = this.userSettings.get(sessionId);
-    if (!settings) return undefined;
-    
-    const updatedSettings = { ...settings, ...updates, updatedAt: new Date() };
-    this.userSettings.set(sessionId, updatedSettings);
-    return updatedSettings;
+    const [settings] = await db
+      .update(userSettings)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(userSettings.sessionId, sessionId))
+      .returning();
+    return settings;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
