@@ -1,6 +1,8 @@
 import { type CompressedImage } from "@shared/schema";
 import { formatFileSize } from "@/lib/file-utils";
 import { Progress } from "@/components/ui/progress";
+import { ImagePreviewModal } from "@/components/image-preview";
+import { Eye } from "lucide-react";
 
 interface FileItemProps {
   file: CompressedImage;
@@ -138,6 +140,18 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
       </div>
       
       <div className="flex items-center space-x-2">
+        {/* Preview button - available for all files that have original image */}
+        {(file.originalFile || file.thumbnailUrl) && (
+          <ImagePreviewModal file={file} onDownload={onDownload}>
+            <button
+              className="p-2 text-muted-foreground hover:text-primary transition-colors"
+              title="Preview image"
+              data-testid={`button-preview-${file.id}`}
+            >
+              <Eye className="h-4 w-4" />
+            </button>
+          </ImagePreviewModal>
+        )}
         {getActionButton()}
         <button
           onClick={onRemove}
