@@ -15,7 +15,7 @@ import { LogOut, Crown } from "lucide-react";
 import { type CompressedImage, type CompressionStats, type User } from "@shared/schema";
 import { compressImage } from "@/lib/image-compression";
 import { type CompressionOptions } from "@shared/schema";
-import { formatFileSize, generateId } from "@/lib/file-utils";
+import { formatFileSize, generateId, calculateCompressionRatio } from "@/lib/file-utils";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -283,7 +283,7 @@ export default function Home() {
         ...advancedOptions,
       };
       const compressedBlob = await compressImage(file.originalFile, compressionOptions);
-      const compressionRatio = Math.round((1 - compressedBlob.size / file.originalSize) * 100);
+      const compressionRatio = calculateCompressionRatio(file.originalSize, compressedBlob.size);
       
       setFiles(prev => prev.map(f => 
         f.id === fileId ? {
@@ -303,7 +303,7 @@ export default function Home() {
             id: jobId,
             updates: {
               compressedSize: compressedBlob.size,
-              compressionRatio: compressionRatio * 100, // Store as integer for precision
+              compressionRatio: compressionRatio, // Store as percentage (already calculated as integer)
               status: 'completed',
             },
           });

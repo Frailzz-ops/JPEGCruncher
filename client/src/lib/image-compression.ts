@@ -3,10 +3,24 @@ import { type CompressionOptions } from "@shared/schema";
 // Dynamically import @jsquash/jpeg to handle loading errors gracefully
 async function loadJpegEncoder() {
   try {
+    // Try to load the encoder and test if it works
     const { encode } = await import('@jsquash/jpeg');
+    
+    // Test if WebAssembly is properly instantiated by trying a small operation
+    const testCanvas = document.createElement('canvas');
+    testCanvas.width = testCanvas.height = 1;
+    const testCtx = testCanvas.getContext('2d');
+    if (!testCtx) throw new Error('Canvas context not available');
+    
+    const testData = testCtx.createImageData(1, 1);
+    testData.data.fill(255); // White pixel
+    
+    // Try to encode a tiny image to verify WebAssembly works
+    await encode(testData, { quality: 80 });
+    
     return encode;
   } catch (error) {
-    console.warn('Failed to load advanced JPEG encoder:', error);
+    console.warn('Failed to load or test advanced JPEG encoder:', error);
     return null;
   }
 }
@@ -41,10 +55,10 @@ export async function compressImage(file: File, options: CompressionOptions): Pr
         // Get image data from canvas
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-        // Try to use advanced JPEG encoder, fall back to canvas if it fails
+        // Try to use advanced JPEG encoder if available and needed
         const jpegEncode = await loadJpegEncoder();
         
-        if (jpegEncode && options.progressive) {
+        if (jpegEncode && (options.progressive || options.optimizeHuffman)) {
           try {
             // Use @jsquash/jpeg for advanced compression options
             const compressedData = await jpegEncode(imageData, {
@@ -60,7 +74,10 @@ export async function compressImage(file: File, options: CompressionOptions): Pr
           }
         }
         
-        // Use canvas compression (more reliable)
+        // Use canvas compression (more reliable, with improved settings)
+        // For very small images, set a minimum quality to prevent over-compression
+        const canvasQuality = Math.max(0.5, options.quality / 100);
+        
         canvas.toBlob(
           (blob) => {
             if (blob) {
@@ -70,7 +87,7 @@ export async function compressImage(file: File, options: CompressionOptions): Pr
             }
           },
           'image/jpeg',
-          options.quality / 100
+          canvasQuality
         );
       } catch (error) {
         reject(error);
