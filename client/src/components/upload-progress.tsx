@@ -123,11 +123,27 @@ export function UploadProgress({ files, maxFiles, maxFileSize, className }: Uplo
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Space Saved:</span>
-                  <span className="font-medium text-blue-600 dark:text-blue-400" data-testid="text-saved-total">
-                    {formatFileSize(totalOriginalSize - totalCompressedSize)}
-                    {totalOriginalSize > 0 && totalCompressedSize > 0 && 
-                      ` (${Math.round((1 - totalCompressedSize / totalOriginalSize) * 100)}%)`
-                    }
+                  <span className="font-medium" data-testid="text-saved-total">
+                    {(() => {
+                      const spaceSaved = totalOriginalSize - totalCompressedSize;
+                      const savedPercentage = totalOriginalSize > 0 && totalCompressedSize > 0 
+                        ? Math.round((1 - totalCompressedSize / totalOriginalSize) * 100)
+                        : 0;
+                      
+                      if (spaceSaved >= 0) {
+                        return (
+                          <span className="text-blue-600 dark:text-blue-400">
+                            {formatFileSize(spaceSaved)} ({savedPercentage}%)
+                          </span>
+                        );
+                      } else {
+                        return (
+                          <span className="text-orange-600 dark:text-orange-400">
+                            {formatFileSize(Math.abs(spaceSaved))} larger ({Math.abs(savedPercentage)}% increase)
+                          </span>
+                        );
+                      }
+                    })()}
                   </span>
                 </div>
               </>

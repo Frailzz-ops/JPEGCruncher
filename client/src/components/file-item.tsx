@@ -42,8 +42,15 @@ export function FileItem({ file, onRemove, onRetry, onDownload }: FileItemProps)
             <span className="text-xs text-muted-foreground">
               Compressed: <span className="font-medium text-green-600">{formatFileSize(file.compressedSize!)}</span>
             </span>
-            <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-              {file.compressionRatio}% smaller
+            <span className={`text-xs px-2 py-1 rounded-full ${
+              (file.compressionRatio || 0) >= 0 
+                ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                : 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200'
+            }`}>
+              {(file.compressionRatio || 0) >= 0 
+                ? `${file.compressionRatio}% smaller` 
+                : `${Math.abs(file.compressionRatio || 0)}% larger`
+              }
             </span>
           </div>
         );
