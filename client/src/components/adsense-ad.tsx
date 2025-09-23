@@ -8,6 +8,7 @@ interface AdSenseAdProps {
   style?: React.CSSProperties;
   width?: number;
   height?: number;
+  "data-testid"?: string;
 }
 
 declare global {
@@ -23,7 +24,8 @@ export function AdSenseAd({
   className = "",
   style = {},
   width = 728,
-  height = 90
+  height = 90,
+  "data-testid": dataTestId
 }: AdSenseAdProps) {
   const adRef = useRef<HTMLElement>(null);
   const publisherId = import.meta.env.VITE_GOOGLE_ADSENSE_PUBLISHER_ID;
@@ -38,7 +40,7 @@ export function AdSenseAd({
     const loadAd = () => {
       try {
         // Ensure the element is in the DOM and has dimensions
-        if (adRef.current && typeof window !== 'undefined' && window.adsbygoogle) {
+        if (adRef.current && typeof window !== 'undefined') {
           // Check if ad is already loaded
           const adStatus = adRef.current.getAttribute('data-adsbygoogle-status');
           if (adStatus === 'done') {
@@ -52,7 +54,8 @@ export function AdSenseAd({
             container.style.minWidth = `${width}px`;
           }
 
-          window.adsbygoogle.push({});
+          // Initialize adsbygoogle array if not exists and push ad
+          (window.adsbygoogle = window.adsbygoogle || []).push({});
         }
       } catch (error) {
         console.error('Error loading AdSense ad:', error);
@@ -94,13 +97,17 @@ export function AdSenseAd({
   };
 
   return (
-    <div className={`adsense-container ${className}`} style={{ 
-      minHeight: height,
-      minWidth: width,
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center'
-    }}>
+    <div 
+      className={`adsense-container ${className}`} 
+      data-testid={dataTestId}
+      style={{ 
+        minHeight: height,
+        minWidth: width,
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center'
+      }}
+    >
       <ins
         ref={adRef}
         className="adsbygoogle"
