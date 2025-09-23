@@ -9,6 +9,7 @@ import { SettingsPanel } from "@/components/settings-panel";
 import { UploadProgress } from "@/components/upload-progress";
 import { BillingManagement } from "@/components/billing-management";
 import { UpgradePrompt, LimitReachedPrompt, FileSizeLimitPrompt, BatchSizeLimitPrompt, NearLimitPrompt } from "@/components/upgrade-prompt";
+import { AdSenseAd } from "@/components/adsense-ad";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { LogOut, Crown } from "lucide-react";
@@ -610,6 +611,16 @@ export default function Home() {
               onToggleCollapse={() => setAdvancedCollapsed(!advancedCollapsed)}
             />
 
+            {/* Ad Placement 1 - After Settings */}
+            <AdSenseAd 
+              adSlot="1234567890" 
+              adFormat="rectangle"
+              width={728}
+              height={90}
+              className="my-6"
+              data-testid="ad-after-settings"
+            />
+
             {/* Upload Progress Summary */}
             {files.length > 0 && (
               <UploadProgress 
@@ -641,6 +652,18 @@ export default function Home() {
                 onCompressMore={() => setFiles([])}
               />
             )}
+
+            {/* Ad Placement 2 - After Download Section */}
+            {hasCompletedFiles && (
+              <AdSenseAd 
+                adSlot="1234567891" 
+                adFormat="rectangle"
+                width={728}
+                height={90}
+                className="my-6"
+                data-testid="ad-after-download"
+              />
+            )}
           </TabsContent>
 
           <TabsContent value="history">
@@ -651,6 +674,18 @@ export default function Home() {
             <SettingsPanel onSettingsChange={handleSettingsChange} />
           </TabsContent>
         </Tabs>
+
+        {/* Ad Placement 3 - Before Info Section */}
+        <div className="mt-12 mb-8">
+          <AdSenseAd 
+            adSlot="1234567892" 
+            adFormat="auto"
+            width={728}
+            height={250}
+            className=""
+            data-testid="ad-before-info"
+          />
+        </div>
 
         {/* Info Section */}
         <div className="mt-12">
