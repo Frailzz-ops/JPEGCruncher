@@ -93,7 +93,7 @@ export const users = pgTable("users", {
 // Subscriptions table for managing user subscription plans
 export const subscriptions = pgTable("subscriptions", {
   id: serial("id").primaryKey(),
-  userId: varchar("user_id", { length: 256 }).notNull(),
+  userId: varchar("user_id", { length: 256 }).notNull().unique(),
   plan: varchar("plan", { length: 20 }).notNull().default("free"), // 'free' or 'premium'
   status: varchar("status", { length: 20 }).notNull().default("active"), // 'active', 'canceled', 'past_due', etc.
   stripeCustomerId: varchar("stripe_customer_id", { length: 256 }),
