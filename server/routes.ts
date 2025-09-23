@@ -291,6 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Stripe webhook endpoint for handling subscription events
   app.post("/api/webhooks/stripe", async (req, res) => {
     if (!stripe) {
+      console.error("Stripe not configured for webhook");
       return res.status(500).json({ error: "Stripe not configured" });
     }
 
@@ -299,7 +300,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     try {
       const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || process.env.TESTING_STRIPE_WEBHOOK_SECRET || '';
+      if (!webhookSecret) {
+        console.error("No webhook secret configured. Webhooks will not work in production.");
+        return res.status(400).send("Webhook secret not configured");
+      }
       event = stripe.webhooks.constructEvent(req.body, sig as string, webhookSecret);
+      console.log(`Received Stripe webhook event: ${event.type}`);
     } catch (err: any) {
       console.error("Webhook signature verification failed:", err.message);
       return res.status(400).send(`Webhook Error: ${err.message}`);
@@ -311,15 +317,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         case 'customer.subscription.updated': {
           const subscription = event.data.object as Stripe.Subscription;
           const customerId = subscription.customer as string;
+          console.log(`Processing subscription ${event.type} for customer ${customerId}, subscription ${subscription.id}`);
           
           // Find user by Stripe customer ID
           const users = await storage.getUsersByStripeCustomerId(customerId);
           const user = users.length > 0 ? users[0] : null;
           if (!user) {
-            console.error('User not found for subscription:', subscription.id);
+            console.error('User not found for subscription:', subscription.id, 'customer:', customerId);
             break;
           }
 
+          console.log(`Updating subscription for user ${user.id} to premium`);
           await storage.upsertSubscription({
             userId: user.id,
             plan: 'premium',
@@ -330,6 +338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             currentPeriodEnd: new Date((subscription as any).current_period_end * 1000),
             cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
           });
+          console.log(`Successfully updated subscription for user ${user.id}`);
           break;
         }
 
@@ -379,6 +388,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error processing webhook:", error);
       res.status(500).json({ error: "Webhook processing failed" });
+    }
+  });
+
+  // Fallback endpoint to sync subscription status (useful for development when webhooks don't work)
+  app.post("/api/billing/sync", isAuthenticated, async (req: any, res) => {
+    if (!stripe) {
+      return res.status(500).json({ error: "Stripe not configured" });
+    }
+
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!user?.stripeCustomerId) {
+        return res.status(404).json({ error: "No Stripe customer found" });
+      }
+
+      console.log(`Syncing subscriptions for user ${userId}, customer ${user.stripeCustomerId}`);
+
+      // Get all subscriptions for this customer
+      const subscriptions = await stripe.subscriptions.list({
+        customer: user.stripeCustomerId,
+        status: 'all',
+        limit: 10,
+      });
+
+      console.log(`Found ${subscriptions.data.length} subscriptions for customer ${user.stripeCustomerId}`);
+
+      // Find active subscription
+      const activeSubscription = subscriptions.data.find(sub => sub.status === 'active');
+      
+      if (activeSubscription) {
+        console.log(`Found active subscription ${activeSubscription.id}, updating user to premium`);
+        await storage.upsertSubscription({
+          userId: user.id,
+          plan: 'premium',
+          status: 'active',
+          stripeCustomerId: user.stripeCustomerId,
+          stripeSubscriptionId: activeSubscription.id,
+          currentPeriodStart: new Date((activeSubscription as any).current_period_start * 1000),
+          currentPeriodEnd: new Date((activeSubscription as any).current_period_end * 1000),
+          cancelAtPeriodEnd: activeSubscription.cancel_at_period_end,
+        });
+        res.json({ success: true, plan: 'premium', status: 'active' });
+      } else {
+        console.log(`No active subscription found, updating user to free`);
+        await storage.upsertSubscription({
+          userId: user.id,
+          plan: 'free',
+          status: 'canceled',
+          stripeCustomerId: user.stripeCustomerId,
+          stripeSubscriptionId: null,
+          currentPeriodStart: null,
+          currentPeriodEnd: null,
+          cancelAtPeriodEnd: false,
+        });
+        res.json({ success: true, plan: 'free', status: 'canceled' });
+      }
+    } catch (error: any) {
+      console.error("Error syncing subscription:", error);
+      res.status(500).json({ error: error.message });
     }
   });
 

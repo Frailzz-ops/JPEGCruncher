@@ -34,6 +34,27 @@ export function useSubscription() {
     refetchOnWindowFocus: true, // Refresh when user returns to tab
   });
 
+  // Sync subscription mutation for development
+  const syncSubscriptionMutation = useMutation({
+    mutationFn: () => apiRequest('POST', '/api/billing/sync'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/subscription'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/usage-stats'] });
+      toast({
+        title: "Subscription Synced",
+        description: "Your subscription status has been updated.",
+      });
+    },
+    onError: (error) => {
+      console.error('Sync error:', error);
+      toast({
+        title: "Sync Failed", 
+        description: "Unable to sync subscription. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Create checkout session mutation
   const checkoutMutation = useMutation({
     mutationFn: () => apiRequest('POST', '/api/billing/checkout'),
@@ -192,11 +213,13 @@ export function useSubscription() {
     openBillingPortal,
     checkCanCompress,
     refreshSubscription,
+    syncSubscription: () => syncSubscriptionMutation.mutate(),
     
     // Loading states
     isStartingCheckout: checkoutMutation.isPending,
     isOpeningBillingPortal: billingPortalMutation.isPending,
     isCheckingQuota: checkQuotaMutation.isPending,
+    isSyncingSubscription: syncSubscriptionMutation.isPending,
   };
 }
 

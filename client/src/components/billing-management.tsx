@@ -42,8 +42,10 @@ export function BillingManagement({ compact = false }: BillingManagementProps) {
     usagePercentage,
     startCheckout,
     openBillingPortal,
+    syncSubscription,
     isStartingCheckout,
     isOpeningBillingPortal,
+    isSyncingSubscription,
   } = useSubscription();
 
   if (compact) {
@@ -101,8 +103,10 @@ function BillingContent() {
     usagePercentage,
     startCheckout,
     openBillingPortal,
+    syncSubscription,
     isStartingCheckout,
     isOpeningBillingPortal,
+    isSyncingSubscription,
   } = useSubscription();
 
   return (
@@ -175,44 +179,76 @@ function BillingContent() {
           {/* Action Buttons */}
           <div className="flex gap-2 pt-2">
             {isFreeTier ? (
-              <Button 
-                onClick={startCheckout}
-                disabled={isStartingCheckout}
-                className="flex-1"
-                data-testid="button-upgrade-to-premium"
-              >
-                {isStartingCheckout ? (
-                  <>
-                    <div className="animate-spin w-4 h-4 border-2 border-background border-t-transparent rounded-full mr-2" />
-                    Processing...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 mr-2" />
-                    Upgrade to Premium
-                  </>
-                )}
-              </Button>
+              <>
+                <Button 
+                  onClick={startCheckout}
+                  disabled={isStartingCheckout}
+                  className="flex-1"
+                  data-testid="button-upgrade-to-premium"
+                >
+                  {isStartingCheckout ? (
+                    <>
+                      <div className="animate-spin w-4 h-4 border-2 border-background border-t-transparent rounded-full mr-2" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4 mr-2" />
+                      Upgrade to Premium
+                    </>
+                  )}
+                </Button>
+                <Button 
+                  onClick={syncSubscription}
+                  disabled={isSyncingSubscription}
+                  variant="outline"
+                  size="sm"
+                  title="Sync subscription status"
+                  data-testid="button-sync-subscription"
+                >
+                  {isSyncingSubscription ? (
+                    <div className="animate-spin w-4 h-4 border-2 border-foreground border-t-transparent rounded-full" />
+                  ) : (
+                    "Sync"
+                  )}
+                </Button>
+              </>
             ) : (
-              <Button 
-                onClick={openBillingPortal}
-                disabled={isOpeningBillingPortal}
-                variant="outline"
-                className="flex-1"
-                data-testid="button-manage-subscription"
-              >
-                {isOpeningBillingPortal ? (
-                  <>
-                    <div className="animate-spin w-4 h-4 border-2 border-foreground border-t-transparent rounded-full mr-2" />
-                    Loading...
-                  </>
-                ) : (
-                  <>
-                    <CreditCard className="w-4 h-4 mr-2" />
-                    Manage Subscription
-                  </>
-                )}
-              </Button>
+              <>
+                <Button
+                  onClick={openBillingPortal}
+                  disabled={isOpeningBillingPortal}
+                  variant="outline"
+                  className="flex-1"
+                  data-testid="button-manage-subscription"
+                >
+                  {isOpeningBillingPortal ? (
+                    <>
+                      <div className="animate-spin w-4 h-4 border-2 border-foreground border-t-transparent rounded-full mr-2" />
+                      Opening...
+                    </>
+                  ) : (
+                    <>
+                      <ExternalLink className="w-4 h-4 mr-2" />
+                      Manage Subscription
+                    </>
+                  )}
+                </Button>
+                <Button 
+                  onClick={syncSubscription}
+                  disabled={isSyncingSubscription}
+                  variant="outline"
+                  size="sm"
+                  title="Sync subscription status"
+                  data-testid="button-sync-subscription"
+                >
+                  {isSyncingSubscription ? (
+                    <div className="animate-spin w-4 h-4 border-2 border-foreground border-t-transparent rounded-full" />
+                  ) : (
+                    "Sync"
+                  )}
+                </Button>
+              </>
             )}
             <Link href="/pricing">
               <Button variant="outline" data-testid="button-view-plans">
