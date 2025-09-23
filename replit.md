@@ -8,6 +8,15 @@ This is a full-stack web application for compressing images with advanced config
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+- **COMPLETED: Full-Stack Stripe Subscription System** - Premium plan ($9.99/month) with unlimited compressions, complete billing management, and subscription sync functionality
+- Enhanced Google AdSense integration with robust initialization, proper sizing, and graceful fallbacks for development
+- Fixed critical database constraint violation in user authentication (email uniqueness handling) 
+- Implemented comprehensive subscription sync functionality for development environments when webhooks don't reach local servers
+- Resolved authentication flow issues with enhanced error handling and debugging
+- Verified complete subscription system with Free/Premium tier enforcement and usage limits
+
 ## System Architecture
 
 ### Frontend Architecture
