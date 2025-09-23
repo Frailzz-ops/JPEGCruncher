@@ -63,18 +63,57 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
-    const [user] = await db
-      .insert(users)
-      .values(userData)
-      .onConflictDoUpdate({
-        target: users.id,
-        set: {
-          ...userData,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
-    return user;
+    try {
+      // First, try to find existing user by ID or email
+      let existingUser;
+      if (userData.id) {
+        existingUser = await db.select().from(users).where(eq(users.id, userData.id)).limit(1);
+      } else if (userData.email) {
+        existingUser = await db.select().from(users).where(eq(users.email, userData.email)).limit(1);
+      }
+
+      if (existingUser && existingUser.length > 0) {
+        // Update existing user
+        const [user] = await db
+          .update(users)
+          .set({
+            ...userData,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, existingUser[0].id))
+          .returning();
+        return user;
+      } else {
+        // Insert new user
+        const [user] = await db
+          .insert(users)
+          .values(userData)
+          .returning();
+        return user;
+      }
+    } catch (error: any) {
+      console.error("Error upserting user:", error);
+      // If it's a constraint violation, try to update instead
+      if (error.code === '23505' || error.message.includes('unique constraint')) {
+        console.log("Unique constraint violation, attempting to update existing user");
+        
+        // Try to find and update the user by email or ID
+        const whereClause = userData.id 
+          ? eq(users.id, userData.id) 
+          : eq(users.email, userData.email || '');
+          
+        const [user] = await db
+          .update(users)
+          .set({
+            ...userData,
+            updatedAt: new Date(),
+          })
+          .where(whereClause)
+          .returning();
+        return user;
+      }
+      throw error;
+    }
   }
 
   async createCompressionJob(job: InsertCompressionJob): Promise<CompressionJob> {
