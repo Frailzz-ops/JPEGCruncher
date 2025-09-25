@@ -42,7 +42,12 @@ function resolveDomain(hostname: string): string {
 
 const getOidcConfig = memoize(
   async () => {
-    const issuerUrl = process.env.ISSUER_URL ?? "https://replit.com/oidc";
+    // Fix: Use correct OIDC URL and ignore invalid ISSUER_URL if it's a Stripe key
+    let issuerUrl = process.env.ISSUER_URL;
+    if (!issuerUrl || issuerUrl.startsWith('sk_')) {
+      issuerUrl = "https://replit.com/oidc";
+    }
+    
     console.log(`Using ISSUER_URL: ${issuerUrl}`);
     console.log(`Using REPL_ID: ${process.env.REPL_ID}`);
     
