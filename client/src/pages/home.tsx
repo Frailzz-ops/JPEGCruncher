@@ -701,8 +701,8 @@ export default function Home() {
               <div className="mx-auto w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
                 <i className="fas fa-bolt text-primary text-xl"></i>
               </div>
-              <h3 className="font-semibold text-foreground mb-2">Lightning Fast</h3>
-              <p className="text-sm text-muted-foreground">Advanced compression algorithms provide instant results without quality loss.</p>
+              <h3 className="font-semibold text-foreground mb-2">AI-Powered Speed</h3>
+              <p className="text-sm text-muted-foreground">AI-enhanced compression algorithms provide instant results without quality loss.</p>
             </div>
             <div className="text-center p-6">
               <div className="mx-auto w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-4">
@@ -720,6 +720,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center text-sm text-muted-foreground">
             <p>&copy; 2024 JPEG Compressor. Built with ❤️ for photographers and web developers.</p>
+            <p className="text-xs mt-2">This application uses AI technology to enhance image compression optimization.</p>
           </div>
         </div>
       </footer>

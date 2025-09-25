@@ -25,8 +25,8 @@ export default function Landing() {
     },
     {
       icon: Settings,
-      title: "Advanced Compression",
-      description: "Fine-tune quality, progressive encoding, and metadata removal"
+      title: "AI-Enhanced Compression",
+      description: "AI-powered optimization with fine-tuning for quality, progressive encoding, and metadata removal"
     },
     {
       icon: Zap,
@@ -267,8 +267,8 @@ export default function Landing() {
                       <CheckCircle className="w-4 h-4 text-white" />
                     </div>
                     <div>
-                      <h3 className="font-semibold text-foreground mb-1">Advanced Algorithms</h3>
-                      <p className="text-muted-foreground">State-of-the-art compression technology that maintains image quality while maximizing size reduction.</p>
+                      <h3 className="font-semibold text-foreground mb-1">AI-Powered Algorithms</h3>
+                      <p className="text-muted-foreground">State-of-the-art AI-enhanced compression technology that intelligently maintains image quality while maximizing size reduction.</p>
                     </div>
                   </div>
 
@@ -463,9 +463,10 @@ export default function Landing() {
           <Separator className="my-8" />
 
           <div className="flex flex-col sm:flex-row items-center justify-between">
-            <p className="text-sm text-muted-foreground mb-4 sm:mb-0">
-              © 2024 JPEG Compressor. Built with ❤️ for creators worldwide.
-            </p>
+            <div className="text-sm text-muted-foreground mb-4 sm:mb-0">
+              <p>© 2024 JPEG Compressor. Built with ❤️ for creators worldwide.</p>
+              <p className="text-xs mt-1">This application uses AI technology to enhance image compression optimization.</p>
+            </div>
             <div className="flex items-center space-x-2">
               <Button 
                 variant="outline" 
