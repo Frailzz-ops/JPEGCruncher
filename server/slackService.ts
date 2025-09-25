@@ -12,8 +12,8 @@ export interface SlackMessage {
 export interface UserInfo {
   id: string;
   email: string;
-  firstName?: string;
-  lastName?: string;
+  firstName?: string | null;
+  lastName?: string | null;
 }
 
 export interface CompressionStats {

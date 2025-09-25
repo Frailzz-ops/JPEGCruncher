@@ -74,7 +74,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/compression-jobs/:id", async (req, res) => {
+  app.put("/api/compression-jobs/:id", async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const updates = req.body;
@@ -82,6 +82,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
       }
+      
+      // Send Slack notification when compression job is completed
+      if (updates.status === 'completed' && job.userId && job.compressedSize && job.originalSize) {
+        const user = await storage.getUser(job.userId);
+        if (user) {
+          const sizeSaved = job.originalSize - job.compressedSize;
+          await slackService.sendCompressionAlert(
+            {
+              id: user.id,
+              email: user.email || 'Unknown',
+              firstName: user.firstName,
+              lastName: user.lastName
+            },
+            1, // Single job
+            sizeSaved
+          );
+        }
+      }
+      
       res.json(job);
     } catch (error) {
       console.error("Error updating compression job:", error);
