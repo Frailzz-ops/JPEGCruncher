@@ -442,8 +442,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       res.json({ received: true });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error processing webhook:", error);
+      
+      // Send Slack notification for webhook processing errors
+      await slackService.sendErrorNotification(
+        error.message || 'Unknown webhook processing error',
+        `Stripe webhook event: ${event?.type || 'unknown'}`
+      );
+      
       res.status(500).json({ error: "Webhook processing failed" });
     }
   });
@@ -506,6 +513,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error syncing subscription:", error);
       res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Global error handler for unhandled errors
+  app.use(async (err: Error, req: any, res: any, next: any) => {
+    console.error("Unhandled error:", err);
+    
+    // Send Slack notification for critical errors
+    await slackService.sendErrorNotification(
+      err.message || 'Unhandled server error',
+      `Path: ${req.path}, Method: ${req.method}, User: ${req.user?.claims?.sub || 'Anonymous'}`
+    );
+    
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Internal server error" });
     }
   });
 
