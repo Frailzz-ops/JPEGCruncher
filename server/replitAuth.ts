@@ -42,8 +42,12 @@ function resolveDomain(hostname: string): string {
 
 const getOidcConfig = memoize(
   async () => {
+    const issuerUrl = process.env.ISSUER_URL ?? "https://replit.com/oidc";
+    console.log(`Using ISSUER_URL: ${issuerUrl}`);
+    console.log(`Using REPL_ID: ${process.env.REPL_ID}`);
+    
     return await client.discovery(
-      new URL(process.env.ISSUER_URL ?? "https://replit.com/oidc"),
+      new URL(issuerUrl),
       process.env.REPL_ID!
     );
   },
