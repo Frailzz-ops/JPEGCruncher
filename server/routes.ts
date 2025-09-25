@@ -6,6 +6,7 @@ import { storage } from "./storage";
 import { insertCompressionJobSchema, insertUserSettingSchema, insertSubscriptionSchema } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { slackService } from "./slackService";
+import { slackBot } from "./slackBot";
 
 // Initialize Stripe (check for secrets with fallback to testing keys)
 let stripe: Stripe | undefined;
@@ -22,6 +23,9 @@ if (stripeSecretKey) {
 export async function registerRoutes(app: Express): Promise<Server> {
   // Stripe webhook needs raw body for signature verification
   app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }));
+  
+  // Slack endpoints need URL-encoded form data parsing
+  app.use('/api/slack', express.urlencoded({ extended: true }));
   
   // Auth middleware
   await setupAuth(app);
@@ -513,6 +517,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error syncing subscription:", error);
       res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Slack bot endpoints
+  app.post("/api/slack/commands", async (req, res) => {
+    try {
+      const response = await slackBot.handleSlashCommand(req.body);
+      res.json(response);
+    } catch (error: any) {
+      console.error("Error handling Slack command:", error);
+      await slackService.sendErrorNotification(
+        `Slack bot command error: ${error.message}`,
+        `Command: ${req.body?.command || 'unknown'}, User: ${req.body?.user_name || 'unknown'}`
+      );
+      res.status(500).json({ 
+        text: "Sorry, there was an error processing your command. Please try again later.",
+        response_type: "ephemeral"
+      });
+    }
+  });
+
+  app.post("/api/slack/interactivity", async (req, res) => {
+    try {
+      // Handle Slack interactive components (buttons, modals, etc.)
+      const payload = JSON.parse(req.body.payload);
+      
+      switch (payload.type) {
+        case 'button_click':
+          // Handle button clicks
+          res.json({ text: "Button clicked! Visit our web app for the full experience." });
+          break;
+        default:
+          res.json({ text: "Interaction received" });
+      }
+    } catch (error: any) {
+      console.error("Error handling Slack interactivity:", error);
+      res.status(500).json({ error: "Internal server error" });
     }
   });
 
