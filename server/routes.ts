@@ -5,6 +5,7 @@ import Stripe from "stripe";
 import { storage } from "./storage";
 import { insertCompressionJobSchema, insertUserSettingSchema, insertSubscriptionSchema } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import { slackService } from "./slackService";
 
 // Initialize Stripe (check for secrets with fallback to testing keys)
 let stripe: Stripe | undefined;
@@ -346,6 +347,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
             cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
           });
           console.log(`Successfully updated subscription for user ${user.id}`);
+          
+          // Send Slack notification for new subscription
+          await slackService.sendSubscriptionNotification(
+            {
+              id: user.id,
+              email: user.email || 'Unknown',
+              firstName: user.firstName,
+              lastName: user.lastName
+            },
+            'premium',
+            event.type === 'customer.subscription.created' ? 'subscribed' : 'subscribed'
+          );
           break;
         }
 
@@ -362,6 +375,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
               plan: 'free',
               status: 'canceled',
             });
+            
+            // Send Slack notification for subscription cancellation
+            await slackService.sendSubscriptionNotification(
+              {
+                id: user.id,
+                email: user.email || 'Unknown',
+                firstName: user.firstName,
+                lastName: user.lastName
+              },
+              'premium',
+              'cancelled'
+            );
           }
           break;
         }
@@ -382,6 +407,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
               await storage.updateSubscription(user.id, {
                 status: 'past_due',
               });
+              
+              // Send Slack notification for payment failure
+              await slackService.sendErrorNotification(
+                `Payment failed for user ${user.email || user.id}`,
+                `Invoice: ${invoice.id}, Subscription: ${subscriptionId}`
+              );
             }
           }
           break;
