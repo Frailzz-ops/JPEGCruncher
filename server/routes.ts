@@ -7,6 +7,7 @@ import { insertCompressionJobSchema, insertUserSettingSchema, insertSubscription
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { slackService } from "./slackService";
 import { slackBot } from "./slackBot";
+import { slackVerificationMiddleware } from "./slackVerification";
 
 // Initialize Stripe (check for secrets with fallback to testing keys)
 let stripe: Stripe | undefined;
@@ -24,8 +25,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Stripe webhook needs raw body for signature verification
   app.use('/api/webhooks/stripe', express.raw({ type: 'application/json' }));
   
-  // Slack endpoints need URL-encoded form data parsing
-  app.use('/api/slack', express.urlencoded({ extended: true }));
+  // Slack endpoints need URL-encoded form data parsing and raw body for signature verification
+  app.use('/api/slack', express.urlencoded({ 
+    extended: false, 
+    type: () => true, // Accept all content types to handle charset variations
+    verify: (req: any, res, buf) => {
+      req.rawBody = buf.toString();
+    }
+  }));
   
   // Auth middleware
   await setupAuth(app);
@@ -78,17 +85,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/compression-jobs/:id", async (req: any, res) => {
+  app.put("/api/compression-jobs/:id", isAuthenticated, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = req.body;
-      const job = await storage.updateCompressionJob(id, updates);
+      const userId = req.user.claims.sub;
+      
+      // Get the existing job to check ownership
+      const existingJob = await storage.getCompressionJob(id);
+      if (!existingJob) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      // Only allow user to update their own jobs or if no userId is set (anonymous jobs)
+      if (existingJob.userId && existingJob.userId !== userId) {
+        return res.status(403).json({ error: "Access denied" });
+      }
+      
+      // Validate and sanitize updates - only allow specific fields
+      const allowedUpdates = {
+        status: req.body.status,
+        compressedSize: req.body.compressedSize,
+        compressionRatio: req.body.compressionRatio,
+        error: req.body.error
+      };
+      
+      // Remove undefined values
+      const sanitizedUpdates = Object.fromEntries(
+        Object.entries(allowedUpdates).filter(([_, value]) => value !== undefined)
+      );
+      
+      const job = await storage.updateCompressionJob(id, sanitizedUpdates);
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
       }
       
       // Send Slack notification when compression job is completed
-      if (updates.status === 'completed' && job.userId && job.compressedSize && job.originalSize) {
+      if (sanitizedUpdates.status === 'completed' && job.userId && job.compressedSize && job.originalSize) {
         const user = await storage.getUser(job.userId);
         if (user) {
           const sizeSaved = job.originalSize - job.compressedSize;
@@ -520,8 +552,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Slack bot endpoints
-  app.post("/api/slack/commands", async (req, res) => {
+  // Slack bot endpoints with signature verification
+  app.post("/api/slack/commands", slackVerificationMiddleware, async (req, res) => {
     try {
       const response = await slackBot.handleSlashCommand(req.body);
       res.json(response);
@@ -538,9 +570,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/slack/interactivity", async (req, res) => {
+  app.post("/api/slack/interactivity", slackVerificationMiddleware, async (req, res) => {
     try {
       // Handle Slack interactive components (buttons, modals, etc.)
+      if (!req.body.payload) {
+        return res.status(400).json({ error: "Missing payload" });
+      }
+      
       const payload = JSON.parse(req.body.payload);
       
       switch (payload.type) {
@@ -554,6 +590,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error: any) {
       console.error("Error handling Slack interactivity:", error);
       res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Admin-only middleware for report endpoints
+  const isAdmin = async (req: any, res: any, next: any) => {
+    // For now, check if user has admin role or is specific admin user
+    // In production, implement proper role-based access control
+    const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map(email => email.trim());
+    const user = await storage.getUser(req.user.claims.sub);
+    
+    if (!user || !adminEmails.includes(user.email || '')) {
+      return res.status(403).json({ error: "Admin access required" });
+    }
+    
+    next();
+  };
+
+  // Manual trigger endpoints for reports (admin-only)
+  app.post("/api/slack/send-daily-report", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      // Get daily stats from storage
+      const today = new Date();
+      const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+      
+      const dailyStats = await storage.getDailyStats(yesterday, today);
+      await slackService.sendDailyReport(dailyStats);
+      
+      res.json({ success: true, message: "Daily report sent to Slack" });
+    } catch (error: any) {
+      console.error("Error sending daily report:", error);
+      await slackService.sendErrorNotification(
+        `Failed to send daily report: ${error.message}`,
+        'Manual daily report trigger'
+      );
+      res.status(500).json({ error: "Failed to send daily report" });
+    }
+  });
+
+  app.post("/api/slack/send-weekly-report", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      // Get weekly stats from storage
+      const today = new Date();
+      const lastWeek = new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000);
+      
+      const weeklyStats = await storage.getWeeklyStats(lastWeek, today);
+      await slackService.sendWeeklyReport(weeklyStats);
+      
+      res.json({ success: true, message: "Weekly report sent to Slack" });
+    } catch (error: any) {
+      console.error("Error sending weekly report:", error);
+      await slackService.sendErrorNotification(
+        `Failed to send weekly report: ${error.message}`,
+        'Manual weekly report trigger'
+      );
+      res.status(500).json({ error: "Failed to send weekly report" });
     }
   });
 

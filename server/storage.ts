@@ -15,7 +15,7 @@ import {
   subscriptions
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, gte, desc, count } from "drizzle-orm";
+import { eq, and, gte, lt, desc, count, sum, countDistinct } from "drizzle-orm";
 
 export interface IStorage {
   // User operations
@@ -47,6 +47,10 @@ export interface IStorage {
   getUserUsageStats(userId: string): Promise<UsageStats>;
   canUserCompress(userId: string, fileSize: number, batchSize: number): Promise<{ allowed: boolean; reason?: string }>;
   getCompressionJobsByUser(userId: string): Promise<CompressionJob[]>;
+  
+  // Analytics and reporting
+  getDailyStats(startDate: Date, endDate: Date): Promise<{ totalJobs: number; totalSizeSaved: number; totalOriginalSize: number; totalCompressedSize: number; activeUsers: number }>;
+  getWeeklyStats(startDate: Date, endDate: Date): Promise<{ totalJobs: number; totalSizeSaved: number; totalOriginalSize: number; totalCompressedSize: number; activeUsers: number; newSubscriptions: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -299,6 +303,75 @@ export class DatabaseStorage implements IStorage {
     }
 
     return { allowed: true };
+  }
+
+  async getDailyStats(startDate: Date, endDate: Date): Promise<{ totalJobs: number; totalSizeSaved: number; totalOriginalSize: number; totalCompressedSize: number; activeUsers: number }> {
+    try {
+      // Use SQL aggregates for efficient computation
+      const [statsResult] = await db.select({
+        totalJobs: count(compressionJobs.id),
+        totalOriginalSize: sum(compressionJobs.originalSize),
+        totalCompressedSize: sum(compressionJobs.compressedSize),
+        activeUsers: countDistinct(compressionJobs.userId)
+      }).from(compressionJobs)
+      .where(and(
+        gte(compressionJobs.createdAt, startDate),
+        lt(compressionJobs.createdAt, endDate)
+      ));
+
+      const totalOriginalSize = Number(statsResult.totalOriginalSize) || 0;
+      const totalCompressedSize = Number(statsResult.totalCompressedSize) || 0;
+      const totalSizeSaved = totalOriginalSize - totalCompressedSize;
+
+      return {
+        totalJobs: Number(statsResult.totalJobs) || 0,
+        totalSizeSaved,
+        totalOriginalSize,
+        totalCompressedSize,
+        activeUsers: Number(statsResult.activeUsers) || 0
+      };
+    } catch (error) {
+      console.error("Error getting daily stats:", error);
+      return {
+        totalJobs: 0,
+        totalSizeSaved: 0,
+        totalOriginalSize: 0,
+        totalCompressedSize: 0,
+        activeUsers: 0
+      };
+    }
+  }
+
+  async getWeeklyStats(startDate: Date, endDate: Date): Promise<{ totalJobs: number; totalSizeSaved: number; totalOriginalSize: number; totalCompressedSize: number; activeUsers: number; newSubscriptions: number }> {
+    try {
+      // Get daily stats first
+      const dailyStats = await this.getDailyStats(startDate, endDate);
+
+      // Get new subscriptions count within date range using SQL aggregate
+      const [subscriptionResult] = await db.select({
+        newSubscriptions: count(subscriptions.id)
+      }).from(subscriptions)
+      .where(and(
+        gte(subscriptions.currentPeriodStart, startDate),
+        lt(subscriptions.currentPeriodStart, endDate),
+        eq(subscriptions.plan, 'premium')
+      ));
+
+      return {
+        ...dailyStats,
+        newSubscriptions: Number(subscriptionResult.newSubscriptions) || 0
+      };
+    } catch (error) {
+      console.error("Error getting weekly stats:", error);
+      return {
+        totalJobs: 0,
+        totalSizeSaved: 0,
+        totalOriginalSize: 0,
+        totalCompressedSize: 0,
+        activeUsers: 0,
+        newSubscriptions: 0
+      };
+    }
   }
 }
 

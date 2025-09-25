@@ -1,6 +1,10 @@
 import { WebClient } from '@slack/web-api';
 
-// Initialize Slack client
+// Initialize Slack client with error checking
+if (!process.env.SLACK_API_KEY) {
+  console.error('SLACK_API_KEY not configured. Slack integration will not work.');
+}
+
 const slack = new WebClient(process.env.SLACK_API_KEY);
 
 export interface SlackMessage {
@@ -31,15 +35,31 @@ export class SlackService {
   }
 
   async sendMessage(message: SlackMessage): Promise<void> {
+    if (!process.env.SLACK_API_KEY) {
+      console.warn('Slack message not sent: SLACK_API_KEY not configured');
+      return;
+    }
+
     try {
-      await slack.chat.postMessage({
+      const result = await slack.chat.postMessage({
         channel: message.channel || this.defaultChannel,
         text: message.text,
         blocks: message.blocks,
       });
-      console.log(`Slack message sent to ${message.channel || this.defaultChannel}`);
-    } catch (error) {
+      
+      if (result.ok) {
+        console.log(`Slack message sent to ${message.channel || this.defaultChannel}`);
+      } else {
+        console.error('Slack API error:', result.error);
+      }
+    } catch (error: any) {
       console.error('Failed to send Slack message:', error);
+      
+      // Handle rate limiting
+      if (error.code === 'slack_webapi_rate_limited') {
+        console.log(`Rate limited. Retry after ${error.retryAfter} seconds`);
+        // In production, implement retry with exponential backoff
+      }
     }
   }
 

@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api';
 import { slackService } from './slackService';
+import { storage } from './storage';
 
 interface SlashCommandPayload {
   token: string;
@@ -129,48 +130,66 @@ export class SlackBot {
   }
 
   private async handleStatsCommand(userName: string, channelId: string): Promise<any> {
-    // In a real implementation, this would fetch actual stats from the database
-    const mockStats = {
-      totalUsers: 156,
-      totalImagesProcessed: 2847,
-      totalSpaceSaved: 1250000000, // 1.25GB
-      avgCompressionRatio: 65
-    };
+    try {
+      // Get real stats from the database for the last 30 days
+      const endDate = new Date();
+      const startDate = new Date(endDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+      
+      const stats = await storage.getDailyStats(startDate, endDate);
+      const avgCompressionRatio = stats.totalOriginalSize > 0 
+        ? Math.round((stats.totalSizeSaved / stats.totalOriginalSize) * 100)
+        : 0;
 
-    return {
-      text: `📊 *Compression Statistics*`,
-      response_type: 'in_channel',
-      blocks: [
-        {
-          type: 'section',
-          text: {
-            type: 'mrkdwn',
-            text: '📊 *Global Compression Statistics*'
-          }
-        },
-        {
-          type: 'section',
-          fields: [
-            {
+      return {
+        text: `📊 *Compression Statistics (Last 30 Days)*`,
+        response_type: 'in_channel',
+        blocks: [
+          {
+            type: 'section',
+            text: {
               type: 'mrkdwn',
-              text: `*Total Users:*\n${mockStats.totalUsers.toLocaleString()}`
-            },
-            {
-              type: 'mrkdwn',
-              text: `*Images Processed:*\n${mockStats.totalImagesProcessed.toLocaleString()}`
-            },
-            {
-              type: 'mrkdwn',
-              text: `*Space Saved:*\n${this.formatBytes(mockStats.totalSpaceSaved)}`
-            },
-            {
-              type: 'mrkdwn',
-              text: `*Avg Compression:*\n${mockStats.avgCompressionRatio}%`
+              text: '📊 *Compression Statistics (Last 30 Days)*'
             }
-          ]
-        }
-      ]
-    };
+          },
+          {
+            type: 'section',
+            fields: [
+              {
+                type: 'mrkdwn',
+                text: `*Active Users:*\n${stats.activeUsers.toLocaleString()}`
+              },
+              {
+                type: 'mrkdwn',
+                text: `*Images Processed:*\n${stats.totalJobs.toLocaleString()}`
+              },
+              {
+                type: 'mrkdwn',
+                text: `*Space Saved:*\n${this.formatBytes(stats.totalSizeSaved)}`
+              },
+              {
+                type: 'mrkdwn',
+                text: `*Avg Compression:*\n${avgCompressionRatio}%`
+              }
+            ]
+          },
+          {
+            type: 'context',
+            elements: [
+              {
+                type: 'mrkdwn',
+                text: `📅 Period: ${startDate.toLocaleDateString()} - ${endDate.toLocaleDateString()}`
+              }
+            ]
+          }
+        ]
+      };
+    } catch (error) {
+      console.error('Error fetching stats for Slack bot:', error);
+      return {
+        text: '❌ Sorry, I could not retrieve the statistics right now. Please try again later.',
+        response_type: 'ephemeral'
+      };
+    }
   }
 
   private handleHelpCommand(): any {
