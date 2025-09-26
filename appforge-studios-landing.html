@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AppForge Studios - J-Peg Cruncher</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+
+  <!-- Header -->
+  <header class="bg-blue-600 text-white p-6 shadow-lg">
+    <h1 class="text-3xl font-bold">AppForge Studios</h1>
+    <p class="text-lg">Home of the J-Peg Cruncher App</p>
+  </header>
+
+  <!-- Main Content -->
+  <main class="p-6 max-w-3xl mx-auto">
+    <section class="my-8">
+      <h2 class="text-2xl font-bold mb-4">Welcome to J-Peg Cruncher</h2>
+      <p class="mb-4">
+        J-Peg Cruncher is your go-to tool for compressing and optimizing JPEG images quickly and easily.
+      </p>
+    </section>
+
+    <!-- Contact Form -->
+    <section id="contact" class="p-6 bg-gray-100 rounded-xl shadow-lg">
+      <h2 class="text-2xl font-bold mb-4">Contact Us</h2>
+      <form name="contact" method="POST" data-netlify="true" class="space-y-4">
+        <input type="hidden" name="form-name" value="contact">
+        
+        <input type="text" name="name" placeholder="Your Name" required
+               class="w-full p-2 border rounded-lg" />
+        
+        <input type="email" name="email" placeholder="Your Email" required
+               class="w-full p-2 border rounded-lg" />
+        
+        <textarea name="message" placeholder="Your Message" required
+                  class="w-full p-2 border rounded-lg"></textarea>
+        
+        <button type="submit"
+                class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+          Send Message
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Floating Button -->
+  <div class="fixed bottom-6 right-6">
+    <a href="https://f79f3e2b-7ab0-45d2-9553-d1841d759c4d-00-15dzzr0f7frd4.riker.replit.dev" target="_blank"
+       class="bg-green-500 text-white px-6 py-3 rounded-full shadow-lg hover:bg-green-600">
+      🚀 Try J-Peg Cruncher
+    </a>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-gray-800 text-white p-6 mt-12 text-center">
+    <p>&copy; 2025 AppForge Studios. All rights reserved.</p>
+  </footer>
+
+</body>
+</html>

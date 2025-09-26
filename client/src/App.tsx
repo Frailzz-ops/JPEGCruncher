@@ -8,6 +8,7 @@ import Home from "@/pages/home";
 import Landing from "@/pages/landing";
 import Pricing from "@/pages/pricing";
 import SignUp from "@/pages/signup";
+import AppForgeStudios from "@/pages/appforge-studios";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -15,6 +16,7 @@ function Router() {
 
   return (
     <Switch>
+      <Route path="/appforge-studios" component={AppForgeStudios} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/signup" component={SignUp} />
       {isLoading || !isAuthenticated ? (
